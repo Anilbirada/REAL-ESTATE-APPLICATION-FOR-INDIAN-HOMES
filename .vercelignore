@@ -1,0 +1,16 @@
+.git
+node_modules
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/.env.local
+backend/.venv
+backend/__pycache__
+backend/**/__pycache__
+backend/.pytest_cache
+backend/.coverage
+backend/indian_homes.db
+backend/uploads
+*.db
+*.log
+.DS_Store

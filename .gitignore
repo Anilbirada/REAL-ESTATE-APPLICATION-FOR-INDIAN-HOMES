@@ -6,6 +6,7 @@ backend/.venv/
 venv/
 
 # Next.js & Frontend build outputs
+.vercel/
 frontend/.next/
 frontend/out/
 frontend/build/
@@ -46,3 +47,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+.vercel
+.env*

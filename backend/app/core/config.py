@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,7 +16,11 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
 
-    DATABASE_URL: str = "sqlite:///./indian_homes.db"
+    DATABASE_URL: str = (
+        "sqlite:////tmp/indian_homes.db"
+        if os.environ.get("VERCEL") == "1"
+        else "sqlite:///./indian_homes.db"
+    )
     REDIS_URL: str = "redis://localhost:6379/0"
 
     SECRET_KEY: str = "dev-only-change-in-production-indian-homes-secret-key-2026"
@@ -25,7 +30,7 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    UPLOAD_DIR: str = "./uploads"
+    UPLOAD_DIR: str = "/tmp/uploads" if os.environ.get("VERCEL") == "1" else "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 10
 
     PAYMENT_PROVIDER: str = "razorpay_test"

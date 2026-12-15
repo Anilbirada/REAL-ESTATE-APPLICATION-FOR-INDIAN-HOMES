@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,10 +20,30 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _bootstrap_vercel_db() -> None:
+    """Auto-initialize and seed the ephemeral /tmp SQLite DB on Vercel cold starts when no external Postgres URL is configured."""
+    if os.environ.get("VERCEL") != "1":
+        return
+    if not settings.DATABASE_URL.startswith("sqlite"):
+        return
+    db_file = Path("/tmp/indian_homes.db")
+    if db_file.exists() and db_file.stat().st_size > 4096:
+        return
+    try:
+        from app.db.seed import seed_database
+        seed_database()
+    except Exception as exc:
+        print(f"[vercel-bootstrap] seed warning: {exc}")
+
+
+_bootstrap_vercel_db()
 
 
 @app.middleware("http")
