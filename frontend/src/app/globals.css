@@ -2,6 +2,131 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+   INDIAN HOMES — CENTRALIZED 4-THEME DESIGN SYSTEM TOKENS
+   ============================================================================ */
+
+/* THEME 1 (Default): LUXURY BLUE & GOLD */
+:root,
+[data-theme="luxury-blue-gold"] {
+  --color-primary: #0f2952;
+  --color-secondary: #1e40af;
+  --color-accent: #c8a24a;
+  --color-accent-muted: #a68232;
+  --color-background: #ffffff;
+  --color-surface: #faf8f3;
+  --color-card: #ffffff;
+  --color-text: #0d1b33;
+  --color-text-muted: #4b5c78;
+  --color-border: #e5dec9;
+  --color-nav-bg: rgba(15, 41, 82, 0.97);
+  --color-nav-text: #f8fafc;
+  --color-nav-muted: #cbd5e1;
+  --color-nav-border: rgba(200, 162, 74, 0.3);
+  --color-nav-chip-bg: rgba(255, 255, 255, 0.1);
+  --color-footer-bg: #0b1e3d;
+  --color-footer-text: #e2e8f0;
+  --color-footer-muted: #94a3b8;
+  --color-btn-from: #0f2952;
+  --color-btn-via: #1e40af;
+  --color-btn-to: #c8a24a;
+  --color-btn-text: #ffffff;
+  --color-success: #059669;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --color-focus: #c8a24a;
+}
+
+/* THEME 2: MODERN MINIMAL WHITE */
+[data-theme="minimal-white"] {
+  --color-primary: #2563eb;
+  --color-secondary: #1d4ed8;
+  --color-accent: #3b82f6;
+  --color-accent-muted: #60a5fa;
+  --color-background: #ffffff;
+  --color-surface: #f8fafc;
+  --color-card: #ffffff;
+  --color-text: #111827;
+  --color-text-muted: #4b5563;
+  --color-border: #e5e7eb;
+  --color-nav-bg: rgba(255, 255, 255, 0.96);
+  --color-nav-text: #111827;
+  --color-nav-muted: #4b5563;
+  --color-nav-border: #e5e7eb;
+  --color-nav-chip-bg: #f3f4f6;
+  --color-footer-bg: #f9fafb;
+  --color-footer-text: #111827;
+  --color-footer-muted: #4b5563;
+  --color-btn-from: #2563eb;
+  --color-btn-via: #1d4ed8;
+  --color-btn-to: #0284c7;
+  --color-btn-text: #ffffff;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-focus: #2563eb;
+}
+
+/* THEME 3: DARK LUXURY */
+[data-theme="dark-luxury"] {
+  --color-primary: #e2b857;
+  --color-secondary: #7c3aed;
+  --color-accent: #e2b857;
+  --color-accent-muted: #a78bfa;
+  --color-background: #0e1117;
+  --color-surface: #141821;
+  --color-card: #1a1f2b;
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-border: #2a3142;
+  --color-nav-bg: rgba(11, 13, 18, 0.96);
+  --color-nav-text: #f8fafc;
+  --color-nav-muted: #cbd5e1;
+  --color-nav-border: rgba(226, 184, 87, 0.25);
+  --color-nav-chip-bg: rgba(255, 255, 255, 0.08);
+  --color-footer-bg: #080a0f;
+  --color-footer-text: #f8fafc;
+  --color-footer-muted: #94a3b8;
+  --color-btn-from: #c89d3c;
+  --color-btn-via: #7c3aed;
+  --color-btn-to: #6d28d9;
+  --color-btn-text: #ffffff;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #f43f5e;
+  --color-focus: #e2b857;
+}
+
+/* THEME 4: FRESH GREEN & WHITE */
+[data-theme="fresh-green"] {
+  --color-primary: #059669;
+  --color-secondary: #065f46;
+  --color-accent: #10b981;
+  --color-accent-muted: #047857;
+  --color-background: #ffffff;
+  --color-surface: #ecfdf5;
+  --color-card: #ffffff;
+  --color-text: #064e3b;
+  --color-text-muted: #374151;
+  --color-border: #d1fae5;
+  --color-nav-bg: rgba(255, 255, 255, 0.97);
+  --color-nav-text: #064e3b;
+  --color-nav-muted: #374151;
+  --color-nav-border: #a7f3d0;
+  --color-nav-chip-bg: #ecfdf5;
+  --color-footer-bg: #064e3b;
+  --color-footer-text: #ecfdf5;
+  --color-footer-muted: #a7f3d0;
+  --color-btn-from: #059669;
+  --color-btn-via: #047857;
+  --color-btn-to: #0d9488;
+  --color-btn-text: #ffffff;
+  --color-success: #059669;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+  --color-focus: #059669;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -13,38 +138,182 @@
     }
   }
   body {
-    background-color: #ffffff;
-    color: #0f172a;
+    background-color: var(--color-background);
+    color: var(--color-text);
     overflow-x: clip;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
-  select:focus-visible {
-    outline: 3px solid #2563eb;
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--color-focus);
     outline-offset: 2px;
   }
 }
 
 @layer components {
   .btn-gradient-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 transition-all duration-200 hover:from-blue-700 hover:via-indigo-700 hover:to-purple-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-[0.98] disabled:opacity-50;
+    background-image: linear-gradient(135deg, var(--color-btn-from), var(--color-btn-via), var(--color-btn-to));
+    color: var(--color-btn-text);
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md transition-all duration-200 hover:brightness-110 hover:shadow-lg active:scale-[0.98] disabled:opacity-50;
   }
   .btn-gradient-accent {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-cyan-500/20 transition-all duration-200 hover:from-cyan-600 hover:to-blue-700 active:scale-[0.98];
+    background-image: linear-gradient(135deg, var(--color-secondary), var(--color-accent));
+    color: #ffffff;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md transition-all duration-200 hover:brightness-110 active:scale-[0.98];
   }
   .btn-gradient-emerald {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 transition-all duration-200 hover:from-emerald-600 hover:to-teal-700;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-emerald-500/20 transition-all duration-200 hover:from-emerald-600 hover:to-teal-700 active:scale-[0.98];
   }
   .btn-outline-light {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-card);
+    color: var(--color-text);
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition-all hover:opacity-90;
   }
   .card-premium {
-    @apply rounded-2xl border border-slate-100 bg-white shadow-card transition-all duration-300;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-card);
+    color: var(--color-text);
+    @apply rounded-2xl shadow-card transition-all duration-300;
   }
   .input-premium {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-all;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-card);
+    color: var(--color-text);
+    @apply w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-all;
+  }
+  .input-premium:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
+  }
+}
+
+/* ============================================================================
+   WEBSITE-WIDE THEME CONSISTENCY LAYER
+   Ensures all 19+ routes, dashboard tabs, tables, charts & forms adapt
+   seamlessly with accessible contrast under every selected theme.
+   ============================================================================ */
+
+/* Theme 1 (Luxury Blue & Gold): Soft ivory surfaces & gold borders */
+[data-theme="luxury-blue-gold"] .bg-slate-50,
+[data-theme="luxury-blue-gold"] .bg-slate-50\/70,
+[data-theme="luxury-blue-gold"] .bg-slate-50\/60 {
+  background-color: var(--color-surface);
+}
+[data-theme="luxury-blue-gold"] .border-slate-100,
+[data-theme="luxury-blue-gold"] .border-slate-200 {
+  border-color: var(--color-border);
+}
+
+/* Theme 4 (Fresh Green & White): Mint surfaces & emerald tints */
+[data-theme="fresh-green"] .bg-slate-50,
+[data-theme="fresh-green"] .bg-slate-50\/70,
+[data-theme="fresh-green"] .bg-slate-50\/60 {
+  background-color: var(--color-surface);
+}
+[data-theme="fresh-green"] .border-slate-100,
+[data-theme="fresh-green"] .border-slate-200 {
+  border-color: var(--color-border);
+}
+[data-theme="fresh-green"] .text-blue-600,
+[data-theme="fresh-green"] .text-blue-700,
+[data-theme="fresh-green"] .text-indigo-600 {
+  color: #059669;
+}
+[data-theme="fresh-green"] .bg-blue-50,
+[data-theme="fresh-green"] .bg-indigo-50 {
+  background-color: #ecfdf5;
+}
+
+/* Theme 3 (Dark Luxury): Full accessible dark-mode surface & typography tokens */
+[data-theme="dark-luxury"] .bg-white,
+[data-theme="dark-luxury"] .bg-white\/95,
+[data-theme="dark-luxury"] .bg-white\/90 {
+  background-color: var(--color-card) !important;
+  color: var(--color-text);
+}
+[data-theme="dark-luxury"] .bg-slate-50,
+[data-theme="dark-luxury"] .bg-slate-50\/70,
+[data-theme="dark-luxury"] .bg-slate-50\/60,
+[data-theme="dark-luxury"] .bg-slate-100,
+[data-theme="dark-luxury"] .from-blue-50,
+[data-theme="dark-luxury"] .from-slate-50 {
+  background-color: var(--color-surface) !important;
+  background-image: none !important;
+}
+[data-theme="dark-luxury"] .bg-blue-50,
+[data-theme="dark-luxury"] .bg-blue-50\/70,
+[data-theme="dark-luxury"] .bg-indigo-50,
+[data-theme="dark-luxury"] .bg-purple-50,
+[data-theme="dark-luxury"] .bg-emerald-50,
+[data-theme="dark-luxury"] .bg-amber-50 {
+  background-color: rgba(226, 184, 87, 0.12) !important;
+}
+[data-theme="dark-luxury"] .text-slate-900,
+[data-theme="dark-luxury"] .text-slate-800,
+[data-theme="dark-luxury"] .text-gray-900 {
+  color: #f8fafc !important;
+}
+[data-theme="dark-luxury"] .text-slate-700,
+[data-theme="dark-luxury"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+[data-theme="dark-luxury"] .text-slate-500,
+[data-theme="dark-luxury"] .text-slate-400 {
+  color: #94a3b8 !important;
+}
+[data-theme="dark-luxury"] .text-blue-900,
+[data-theme="dark-luxury"] .text-indigo-900,
+[data-theme="dark-luxury"] .text-blue-800,
+[data-theme="dark-luxury"] .text-blue-700,
+[data-theme="dark-luxury"] .text-blue-600,
+[data-theme="dark-luxury"] .text-indigo-700,
+[data-theme="dark-luxury"] .text-indigo-600 {
+  color: #e2b857 !important;
+}
+[data-theme="dark-luxury"] .text-purple-700,
+[data-theme="dark-luxury"] .text-purple-600 {
+  color: #c4b5fd !important;
+}
+[data-theme="dark-luxury"] .text-emerald-700,
+[data-theme="dark-luxury"] .text-emerald-600 {
+  color: #34d399 !important;
+}
+[data-theme="dark-luxury"] .border-slate-100,
+[data-theme="dark-luxury"] .border-slate-200,
+[data-theme="dark-luxury"] .border-blue-100,
+[data-theme="dark-luxury"] .border-blue-200,
+[data-theme="dark-luxury"] .border-emerald-200 {
+  border-color: var(--color-border) !important;
+}
+[data-theme="dark-luxury"] input,
+[data-theme="dark-luxury"] select,
+[data-theme="dark-luxury"] textarea {
+  background-color: #11151e !important;
+  color: #f8fafc !important;
+  border-color: #2a3142 !important;
+}
+[data-theme="dark-luxury"] input::placeholder,
+[data-theme="dark-luxury"] textarea::placeholder {
+  color: #64748b !important;
+}
+[data-theme="dark-luxury"] option {
+  background-color: #141821;
+  color: #f8fafc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

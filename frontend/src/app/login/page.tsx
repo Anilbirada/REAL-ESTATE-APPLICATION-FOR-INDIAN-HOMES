@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, LogIn, ShieldCheck } from "lucide-react";
+import { Lock, Mail, LogIn, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 const DEMO_ACCOUNTS = [
@@ -24,6 +24,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,12 +48,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50/70 py-14">
+    <div className="min-h-screen bg-[var(--color-surface)] py-14 transition-colors duration-300">
       <div className="mx-auto grid max-w-5xl gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
         {/* Login Card */}
         <div className="card-premium p-8 lg:col-span-7">
           <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="INDIAN HOMES" className="h-10 w-auto" />
+            <span className="inline-flex rounded-xl bg-white/95 px-2.5 py-1">
+              <img src="/logo.png" alt="INDIAN HOMES" className="h-9 w-auto" />
+            </span>
           </div>
           <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Sign in to INDIAN HOMES</h1>
           <p className="mt-1 text-sm text-slate-600">Access your role dashboard, CRM, bookings, rentals, and documents.</p>
@@ -79,12 +82,20 @@ export default function LoginPage() {
                 <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                 <input
                   required
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="input-premium pl-10"
+                  className="input-premium pl-10 pr-10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-[var(--color-text)]"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 

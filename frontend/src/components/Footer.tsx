@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { Building2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { useTheme } from "@/context/ThemeContext";
 
 const BENGALURU_REGIONS = [
   { name: "North Bengaluru", slug: "north" },
@@ -23,46 +26,90 @@ const POPULAR_LOCALITIES = [
 ];
 
 export default function Footer() {
+  const { theme } = useTheme();
+  const isDarkFooter = theme !== "minimal-white";
+
   return (
-    <footer className="border-t border-slate-200 bg-slate-50 text-slate-700">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+    <footer
+      className="transition-colors duration-300"
+      style={{
+        backgroundColor: "var(--color-footer-bg)",
+        color: "var(--color-footer-text)",
+        borderTop: "1px solid var(--color-nav-border)",
+      }}
+    >
+      <div className="mx-auto w-full max-w-[1600px] px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div>
-            <img src="/logo.png" alt="INDIAN HOMES" className="h-12 w-auto object-contain" />
-            <p className="mt-4 text-sm leading-relaxed text-slate-600">
+            <span className={`inline-flex rounded-xl ${isDarkFooter ? "bg-white/95 px-3 py-1.5" : ""}`}>
+              <img src="/logo.png" alt="INDIAN HOMES" className="h-10 w-auto object-contain" />
+            </span>
+            <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
               Bengaluru&apos;s end-to-end real estate marketplace and enterprise property management ecosystem covering all
               5 regions and 74 localities of Bengaluru, Karnataka.
             </p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <div
+              className="mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
+              style={{
+                borderColor: "var(--color-nav-border)",
+                backgroundColor: "var(--color-nav-chip-bg)",
+                color: "var(--color-accent)",
+              }}
+            >
               <ShieldCheck className="h-3.5 w-3.5" />
               Bengaluru, Karnataka • RERA-Ready
             </div>
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Bengaluru Regions</h3>
-            <ul className="mt-4 space-y-2 text-sm">
+            <h3 className="text-sm font-bold uppercase tracking-wider">Explore INDIAN HOMES</h3>
+            <ul className="mt-4 space-y-2 text-sm" style={{ color: "var(--color-footer-muted)" }}>
               <li>
-                <Link href="/properties/bengaluru" className="font-semibold text-blue-600 hover:underline">
+                <Link href="/properties/bengaluru" className="font-semibold hover:underline" style={{ color: "var(--color-accent)" }}>
                   All Bengaluru Properties
                 </Link>
               </li>
-              {BENGALURU_REGIONS.map((r) => (
-                <li key={r.slug}>
-                  <Link href={`/properties/bengaluru/${r.slug}`} className="text-slate-600 transition hover:text-blue-600">
-                    {r.name}
-                  </Link>
-                </li>
-              ))}
+              <li>
+                <Link href="/projects" className="transition hover:underline">
+                  Newly Launched Projects
+                </Link>
+              </li>
+              <li>
+                <Link href="/post-property" className="transition hover:underline">
+                  Post Your Property FREE
+                </Link>
+              </li>
+              <li>
+                <Link href="/advertise" className="transition hover:underline">
+                  Advertise With Us
+                </Link>
+              </li>
+              <li>
+                <Link href="/about" className="transition hover:underline">
+                  About INDIAN HOMES
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="transition hover:underline">
+                  Contact Support
+                </Link>
+              </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Popular Localities</h3>
-            <ul className="mt-4 grid grid-cols-2 gap-2 text-sm">
-              {POPULAR_LOCALITIES.map((l) => (
+            <h3 className="text-sm font-bold uppercase tracking-wider">Bengaluru Locations</h3>
+            <ul className="mt-4 grid grid-cols-2 gap-2 text-sm" style={{ color: "var(--color-footer-muted)" }}>
+              {BENGALURU_REGIONS.map((r) => (
+                <li key={r.slug}>
+                  <Link href={`/properties/bengaluru/${r.slug}`} className="font-semibold transition hover:underline">
+                    {r.name}
+                  </Link>
+                </li>
+              ))}
+              {POPULAR_LOCALITIES.slice(0, 5).map((l) => (
                 <li key={l.slug}>
-                  <Link href={`/properties/bengaluru/${l.slug}`} className="text-slate-600 transition hover:text-blue-600">
+                  <Link href={`/properties/bengaluru/${l.slug}`} className="transition hover:underline">
                     {l.name}
                   </Link>
                 </li>
@@ -71,23 +118,23 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Contact INDIAN HOMES</h3>
-            <ul className="mt-4 space-y-3 text-sm text-slate-600">
+            <h3 className="text-sm font-bold uppercase tracking-wider">Contact INDIAN HOMES</h3>
+            <ul className="mt-4 space-y-3 text-sm" style={{ color: "var(--color-footer-muted)" }}>
               <li className="flex items-start gap-2.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
                 <span>Whitefield Main Road, East Bengaluru, Karnataka 560066</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <Phone className="h-4 w-4 shrink-0 text-blue-600" />
+                <Phone className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
                 <span>+91 1800-120-4663 (Toll Free)</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <Mail className="h-4 w-4 shrink-0 text-blue-600" />
+                <Mail className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
                 <span>support@indianhomes.in</span>
               </li>
               <li className="flex items-center gap-2.5">
-                <Building2 className="h-4 w-4 shrink-0 text-purple-600" />
-                <Link href="/dashboard" className="font-semibold text-blue-600 hover:underline">
+                <Building2 className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
+                <Link href="/dashboard" className="font-semibold hover:underline" style={{ color: "var(--color-accent)" }}>
                   Enterprise CRM &amp; Dashboard →
                 </Link>
               </li>
@@ -95,10 +142,13 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 border-t border-slate-200 pt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs text-slate-500">
+        <div
+          className="mt-10 border-t pt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs"
+          style={{ borderColor: "var(--color-nav-border)", color: "var(--color-footer-muted)" }}
+        >
           <p>© {new Date().getFullYear()} INDIAN HOMES — Bengaluru Real Estate Platform.</p>
           <p>
-            Listings marked <span className="font-semibold text-amber-700">DEMO</span> are illustrative demonstration records,
+            Listings marked <span className="font-semibold text-amber-400">DEMO</span> are illustrative demonstration records,
             not verified live market listings. Peripheral areas (Devanahalli, Anekal) represent extended Bengaluru market coverage.
           </p>
         </div>

@@ -3,9 +3,10 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone,
+  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 import AdminAnalyticsTab from "@/components/dashboard/AdminAnalyticsTab";
 import CrmTab from "@/components/dashboard/CrmTab";
 import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab";
@@ -47,6 +48,7 @@ function DashboardInner() {
     ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
     ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
     ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
+    { id: "theme", label: "Theme & Appearance", icon: Palette },
   ];
 
   const [activeTab, setActiveTab] = useState<string>(requestedTab || (isStaff ? "analytics" : canManageListings ? "properties" : "wishlist"));
@@ -96,8 +98,8 @@ function DashboardInner() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
                       active
-                        ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-sm"
-                        : "text-slate-700 hover:bg-slate-50 hover:text-blue-700"
+                        ? "btn-gradient-primary !justify-start"
+                        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
                     }`}
                   >
                     <tab.icon className="h-4 w-4" />
@@ -122,6 +124,17 @@ function DashboardInner() {
             {activeTab === "ads" && <AdvertisementsTab />}
             {activeTab === "locations" && <LocationManagementTab />}
             {activeTab === "users" && <AdminUsersTab />}
+            {activeTab === "theme" && (
+              <div className="card-premium p-6 space-y-5">
+                <div>
+                  <h2 className="text-xl font-extrabold text-[var(--color-text)]">Theme Configuration</h2>
+                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                    Switch between the four official INDIAN HOMES themes. Changes apply immediately across all public pages, property listings, forms, and dashboards.
+                  </p>
+                </div>
+                <ThemeSwitcher variant="panel" />
+              </div>
+            )}
           </section>
         </div>
       </div>

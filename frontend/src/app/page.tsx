@@ -332,14 +332,14 @@ export default function HomePage() {
     currentSlide.url.startsWith("http");
 
   return (
-    <div className="bg-white">
-      {/* FULL-VISIBILITY CINEMATIC HERO SLIDESHOW (Zero text/box overlap over artwork!) */}
+    <div className="w-full bg-[var(--color-background)] text-[var(--color-text)] transition-colors duration-300">
+      {/* FULL-WIDTH EDGE-TO-EDGE CINEMATIC HERO SLIDESHOW (Zero side gaps, zero text overlap!) */}
       <section
         data-active-category={categoryTab}
         data-active-slide={slideIndex}
-        className="relative w-full bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900"
+        className="relative w-full overflow-hidden bg-slate-950"
       >
-        <div className="relative mx-auto max-w-[1600px] overflow-hidden aspect-[16/9] max-h-[580px] w-full bg-slate-950">
+        <div className="relative w-full overflow-hidden aspect-[16/9] max-h-[560px] 3xl:max-h-[680px] tv:max-h-[820px] bg-slate-950">
           <AnimatePresence mode="sync">
             <motion.div
               key={`${categoryTab}-${currentSlide.url}`}
@@ -440,30 +440,40 @@ export default function HomePage() {
       </section>
 
       {/* CLEAN, HIGH-CONTRAST BENGALURU PROPERTY SEARCH BAR SECTION (Directly Below Hero — 100% Readable!) */}
-      <section className="relative z-20 border-b border-slate-100 bg-gradient-to-b from-blue-50/70 via-white to-white py-8 sm:py-10">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <section
+        className="relative z-20 border-b py-8 sm:py-10 transition-colors duration-300"
+        style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}
+      >
+        <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-extrabold text-blue-700">
-                <Sparkles className="h-3.5 w-3.5 text-orange-500" />
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold"
+                style={{
+                  borderColor: "var(--color-border)",
+                  backgroundColor: "var(--color-card)",
+                  color: "var(--color-primary)",
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
                 Bengaluru, Karnataka • 5 Regions • 74 Localities • 100% Free Listing
               </span>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-4xl">
                 {activeMedia.headline}
               </h1>
-              <p className="mt-1 text-sm text-slate-600">{activeMedia.subheadline}</p>
+              <p className="mt-1 text-sm text-[var(--color-text-muted)]">{activeMedia.subheadline}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <Link href="/post-property" className="btn-gradient-emerald px-5 py-2.5 text-xs font-extrabold shadow-md">
                 <PlusCircle className="h-4 w-4" /> POST YOUR PROPERTY FREE
               </Link>
               <Link href="/advertise" className="btn-outline-light !py-2.5 text-xs">
-                <Megaphone className="h-3.5 w-3.5 text-purple-600" /> Advertise With Us
+                <Megaphone className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} /> Advertise With Us
               </Link>
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xl shadow-blue-900/5 sm:p-6">
+          <div className="card-premium rounded-3xl p-5 shadow-xl sm:p-6">
             <div className="flex flex-wrap gap-1.5 border-b border-slate-100 pb-4" role="tablist" aria-label="Property Categories">
               {(["buy", "rent", "commercial", "pg", "plots", "flatmate"] as CategoryKey[]).map((key) => {
                 const cm = categoryMediaMap[key] || DEFAULT_CATEGORY_MEDIA[key];

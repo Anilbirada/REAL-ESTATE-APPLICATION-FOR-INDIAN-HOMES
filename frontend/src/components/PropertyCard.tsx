@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  BedDouble, Bath, Maximize2, MapPin, Heart, GitCompareArrows, ShieldCheck, Sparkles, CheckCircle2, AlertCircle,
+  BedDouble, Bath, Maximize2, MapPin, Heart, GitCompareArrows, ShieldCheck, Sparkles, CheckCircle2,
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -86,7 +86,7 @@ export default function PropertyCard({
     >
       <Link
         href={`/property/${property.slug}`}
-        className={`relative block overflow-hidden bg-slate-100 ${
+        className={`relative block overflow-hidden bg-[var(--color-surface)] ${
           layout === "list" ? "h-56 sm:h-auto sm:w-72 shrink-0" : "h-52 w-full"
         }`}
       >
@@ -98,9 +98,15 @@ export default function PropertyCard({
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
+        {/* Subtle bottom gradient for crisp price legibility */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 to-transparent" />
+
         {/* Top Badges */}
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow">
+          <span
+            className="rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow"
+            style={{ backgroundImage: "linear-gradient(135deg, var(--color-btn-from), var(--color-btn-via))" }}
+          >
             {listingBadge}
           </span>
           {property.is_zero_brokerage && (
@@ -134,8 +140,9 @@ export default function PropertyCard({
             onClick={handleWishlist}
             disabled={busy}
             title="Save to Wishlist"
+            aria-label="Save to Wishlist"
             className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition ${
-              isWishlisted ? "bg-rose-500 text-white" : "bg-white/95 text-slate-700 hover:bg-rose-50 hover:text-rose-600"
+              isWishlisted ? "bg-rose-500 text-white" : "bg-white/95 text-slate-800 hover:bg-rose-50 hover:text-rose-600"
             }`}
           >
             <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
@@ -144,8 +151,9 @@ export default function PropertyCard({
             onClick={handleCompare}
             disabled={busy}
             title="Compare Property"
+            aria-label="Compare Property"
             className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition ${
-              isCompared ? "bg-purple-600 text-white" : "bg-white/95 text-slate-700 hover:bg-purple-50 hover:text-purple-600"
+              isCompared ? "bg-purple-600 text-white" : "bg-white/95 text-slate-800 hover:bg-purple-50 hover:text-purple-600"
             }`}
           >
             <GitCompareArrows className="h-4 w-4" />
@@ -153,26 +161,34 @@ export default function PropertyCard({
         </div>
 
         {/* Price Overlay */}
-        <div className="absolute bottom-3 left-3 rounded-xl bg-white/95 px-3 py-1.5 shadow-md backdrop-blur-sm">
-          <p className="text-base font-extrabold text-blue-700">{property.price_display}</p>
+        <div
+          className="absolute bottom-3 left-3 rounded-xl px-3 py-1.5 shadow-lg backdrop-blur-md border"
+          style={{
+            backgroundColor: "var(--color-card)",
+            borderColor: "var(--color-border)",
+          }}
+        >
+          <p className="text-base font-extrabold" style={{ color: "var(--color-primary)" }}>
+            {property.price_display}
+          </p>
         </div>
       </Link>
 
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 truncate">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-600" />
+            <span className="inline-flex items-center gap-1 text-xs font-medium truncate" style={{ color: "var(--color-text-muted)" }}>
+              <MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--color-accent)" }} />
               {property.locality}, {property.region_name || property.city_name}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               {property.posted_by_type === "owner" && (
-                <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 border border-emerald-500/30">
                   Owner
                 </span>
               )}
               {property.rera_registered && (
-                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
+                <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-600 border border-blue-500/30">
                   RERA
                 </span>
               )}
@@ -180,34 +196,44 @@ export default function PropertyCard({
           </div>
 
           <Link href={`/property/${property.slug}`} className="mt-2 block">
-            <h3 className="line-clamp-2 text-base font-bold text-slate-900 transition-colors group-hover:text-blue-600">
+            <h3
+              className="line-clamp-2 text-base font-bold transition-colors group-hover:opacity-85"
+              style={{ color: "var(--color-text)" }}
+            >
               {property.title}
             </h3>
           </Link>
 
-          <div className="mt-3.5 flex flex-wrap items-center gap-3.5 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-600">
+          <div
+            className="mt-3.5 flex flex-wrap items-center gap-3.5 border-t pt-3 text-xs font-semibold"
+            style={{ borderColor: "var(--color-border)", color: "var(--color-text-muted)" }}
+          >
             {property.bedrooms > 0 && (
               <span className="inline-flex items-center gap-1">
-                <BedDouble className="h-4 w-4 text-blue-500" /> {property.bedrooms} BHK
+                <BedDouble className="h-4 w-4" style={{ color: "var(--color-primary)" }} /> {property.bedrooms} BHK
               </span>
             )}
             {property.bathrooms > 0 && (
               <span className="inline-flex items-center gap-1">
-                <Bath className="h-4 w-4 text-purple-500" /> {property.bathrooms} Bath
+                <Bath className="h-4 w-4" style={{ color: "var(--color-secondary)" }} /> {property.bathrooms} Bath
               </span>
             )}
             <span className="inline-flex items-center gap-1">
-              <Maximize2 className="h-4 w-4 text-cyan-600" /> {property.built_up_area_sqft.toLocaleString("en-IN")} sq.ft
+              <Maximize2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {property.built_up_area_sqft.toLocaleString("en-IN")} sq.ft
             </span>
           </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between pt-2">
-          <span className="inline-flex items-center gap-1 text-xs font-medium capitalize text-slate-500">
-            {property.is_luxury && <Sparkles className="h-3.5 w-3.5 text-orange-500" />}
+          <span className="inline-flex items-center gap-1 text-xs font-medium capitalize" style={{ color: "var(--color-text-muted)" }}>
+            {property.is_luxury && <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />}
             {categoryLabel}
           </span>
-          <Link href={`/property/${property.slug}`} className="text-xs font-bold text-blue-600 transition hover:text-purple-600">
+          <Link
+            href={`/property/${property.slug}`}
+            className="text-xs font-extrabold transition hover:underline"
+            style={{ color: "var(--color-primary)" }}
+          >
             View Details →
           </Link>
         </div>
