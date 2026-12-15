@@ -1,0 +1,167 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { apiFetch } from "@/lib/api";
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  full_name: string;
+  phone?: string;
+  role: string;
+  role_display: string;
+  is_active: boolean;
+  is_verified: boolean;
+  is_suspended: boolean;
+  is_demo?: boolean;
+}
+
+interface AuthContextValue {
+  user: AuthUser | null;
+  loading: boolean;
+  wishlistIds: number[];
+  compareIds: number[];
+  unreadNotifications: number;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  register: (payload: { email: string; full_name: string; phone?: string; password: string; role: string }) => Promise<AuthUser>;
+  logout: () => Promise<void>;
+  refreshUserData: () => Promise<void>;
+  toggleWishlist: (propertyId: number) => Promise<boolean>;
+  toggleCompare: (propertyId: number) => Promise<boolean>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [wishlistIds, setWishlistIds] = useState<number[]>([]);
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const refreshUserData = useCallback(async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("ih_access_token") : null;
+    if (!token) {
+      setUser(null);
+      setWishlistIds([]);
+      setCompareIds([]);
+      setUnreadNotifications(0);
+      setLoading(false);
+      return;
+    }
+    try {
+      const me = await apiFetch("/auth/me", { auth: true });
+      setUser(me.user);
+      const [wl, cmp, notifs] = await Promise.allSettled([
+        apiFetch("/wishlist", { auth: true }),
+        apiFetch("/compare", { auth: true }),
+        apiFetch("/notifications", { auth: true }),
+      ]);
+      if (wl.status === "fulfilled" && Array.isArray(wl.value)) {
+        setWishlistIds(wl.value.map((p: any) => p.id));
+      }
+      if (cmp.status === "fulfilled" && Array.isArray(cmp.value)) {
+        setCompareIds(cmp.value.map((p: any) => p.id));
+      }
+      if (notifs.status === "fulfilled" && notifs.value) {
+        setUnreadNotifications(notifs.value.unread_count || 0);
+      }
+    } catch {
+      localStorage.removeItem("ih_access_token");
+      localStorage.removeItem("ih_refresh_token");
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshUserData();
+  }, [refreshUserData]);
+
+  const login = async (email: string, password: string) => {
+    const data = await apiFetch("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    localStorage.setItem("ih_access_token", data.access_token);
+    localStorage.setItem("ih_refresh_token", data.refresh_token);
+    setUser(data.user);
+    await refreshUserData();
+    return data.user;
+  };
+
+  const register = async (payload: { email: string; full_name: string; phone?: string; password: string; role: string }) => {
+    const data = await apiFetch("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    localStorage.setItem("ih_access_token", data.access_token);
+    localStorage.setItem("ih_refresh_token", data.refresh_token);
+    setUser(data.user);
+    await refreshUserData();
+    return data.user;
+  };
+
+  const logout = async () => {
+    try {
+      const refresh_token = localStorage.getItem("ih_refresh_token");
+      await apiFetch("/auth/logout", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ refresh_token: refresh_token || "" }),
+      });
+    } catch {
+      // ignore
+    } finally {
+      localStorage.removeItem("ih_access_token");
+      localStorage.removeItem("ih_refresh_token");
+      setUser(null);
+      setWishlistIds([]);
+      setCompareIds([]);
+      setUnreadNotifications(0);
+    }
+  };
+
+  const toggleWishlist = async (propertyId: number) => {
+    const res = await apiFetch(`/wishlist/${propertyId}`, { method: "POST", auth: true });
+    setWishlistIds((prev) =>
+      res.wishlisted ? Array.from(new Set([...prev, propertyId])) : prev.filter((id) => id !== propertyId)
+    );
+    return res.wishlisted;
+  };
+
+  const toggleCompare = async (propertyId: number) => {
+    const res = await apiFetch(`/compare/${propertyId}`, { method: "POST", auth: true });
+    setCompareIds((prev) =>
+      res.compared ? Array.from(new Set([...prev, propertyId])) : prev.filter((id) => id !== propertyId)
+    );
+    return res.compared;
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        wishlistIds,
+        compareIds,
+        unreadNotifications,
+        login,
+        register,
+        logout,
+        refreshUserData,
+        toggleWishlist,
+        toggleCompare,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}

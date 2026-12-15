@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/.venv/
+.venv/
+venv/
+
+# Next.js & Frontend build outputs
+frontend/.next/
+frontend/out/
+frontend/build/
+.next/
+out/
+
+# Python caches & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local SQLite databases & user uploads
+*.db
+*.sqlite
+*.sqlite3
+backend/indian_homes.db
+backend/uploads/
+
+# Environment variables & secrets (NEVER commit)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.production
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,138 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import AdminAnalyticsTab from "@/components/dashboard/AdminAnalyticsTab";
+import CrmTab from "@/components/dashboard/CrmTab";
+import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab";
+import LocationManagementTab from "@/components/dashboard/LocationManagementTab";
+import AdvertisementsTab from "@/components/dashboard/AdvertisementsTab";
+import {
+  SiteVisitsTab,
+  BookingsFinanceTab,
+  RentalsTab,
+  DocumentsTab,
+  WishlistTab,
+  NotificationsTab,
+  AdminUsersTab,
+} from "@/components/dashboard/OperationsTabs";
+
+function DashboardInner() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+
+  const role = user?.role || "buyer";
+  const isStaff = ["super_admin", "admin", "property_manager", "sales_manager"].includes(role);
+  const isAdmin = ["super_admin", "admin"].includes(role);
+  const hasCrm = ["super_admin", "admin", "sales_manager", "agent"].includes(role);
+  const canManageListings = true; // Anyone can post & manage their own free properties
+  const canManageAds = ["super_admin", "admin", "advertiser"].includes(role);
+
+  const tabs = [
+    ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
+    ...(canManageListings ? [{ id: "properties", label: "Properties", icon: Building2 }] : []),
+    ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
+    { id: "visits", label: "Site Visits", icon: CalendarCheck },
+    { id: "bookings", label: "Bookings & Finance", icon: CreditCard },
+    { id: "rentals", label: "Rental Management", icon: KeyRound },
+    { id: "documents", label: "Documents Vault", icon: FileText },
+    { id: "wishlist", label: "Wishlist", icon: Heart },
+    { id: "notifications", label: "Notifications", icon: Bell },
+    ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
+    ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
+    ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
+  ];
+
+  const [activeTab, setActiveTab] = useState<string>(requestedTab || (isStaff ? "analytics" : canManageListings ? "properties" : "wishlist"));
+
+  useEffect(() => {
+    if (!loading && !user) {
+      router.push("/login");
+    }
+  }, [loading, user, router]);
+
+  useEffect(() => {
+    if (requestedTab && tabs.some((t) => t.id === requestedTab)) {
+      setActiveTab(requestedTab);
+    } else if (user && !tabs.some((t) => t.id === activeTab)) {
+      setActiveTab(tabs[0]?.id || "wishlist");
+    }
+  }, [requestedTab, user]);
+
+  if (loading || !user) {
+    return <div className="p-16 text-center text-sm text-slate-500">Loading your INDIAN HOMES workspace...</div>;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50/70 pb-16">
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span className="inline-flex rounded-full bg-gradient-to-r from-blue-600 to-purple-600 px-3 py-0.5 text-[11px] font-bold uppercase text-white">
+              {user.role_display} Workspace
+            </span>
+            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">Welcome back, {user.full_name}</h1>
+          </div>
+          <p className="text-xs font-medium text-slate-500">{user.email}</p>
+        </div>
+      </div>
+
+      <div className="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Sidebar */}
+          <aside className="lg:col-span-3">
+            <div className="card-premium p-3 space-y-1">
+              {tabs.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                      active
+                        ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-sm"
+                        : "text-slate-700 hover:bg-slate-50 hover:text-blue-700"
+                    }`}
+                  >
+                    <tab.icon className="h-4 w-4" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <section className="lg:col-span-9">
+            {activeTab === "analytics" && <AdminAnalyticsTab />}
+            {activeTab === "properties" && <PropertyManagementTab />}
+            {activeTab === "crm" && <CrmTab />}
+            {activeTab === "visits" && <SiteVisitsTab />}
+            {activeTab === "bookings" && <BookingsFinanceTab />}
+            {activeTab === "rentals" && <RentalsTab />}
+            {activeTab === "documents" && <DocumentsTab />}
+            {activeTab === "wishlist" && <WishlistTab />}
+            {activeTab === "notifications" && <NotificationsTab />}
+            {activeTab === "ads" && <AdvertisementsTab />}
+            {activeTab === "locations" && <LocationManagementTab />}
+            {activeTab === "users" && <AdminUsersTab />}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<div className="p-16 text-center text-sm text-slate-500">Loading dashboard...</div>}>
+      <DashboardInner />
+    </Suspense>
+  );
+}

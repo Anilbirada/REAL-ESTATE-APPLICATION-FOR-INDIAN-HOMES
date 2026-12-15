@@ -1,0 +1,491 @@
+"use client";
+
+import React, { Suspense, useEffect, useState, useCallback } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  Search, SlidersHorizontal, LayoutGrid, List, Map as MapIcon, RotateCcw, ChevronLeft, ChevronRight, MapPin, ExternalLink,
+} from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import {
+  BengaluruRegion,
+  BengaluruLocality,
+  fetchBengaluruRegions,
+  fetchBengaluruLocalities,
+} from "@/lib/locations";
+import PropertyCard, { PropertySummary } from "@/components/PropertyCard";
+import PropertyMap from "@/components/PropertyMap";
+
+export function PropertiesExplorer({
+  initialListingType = "",
+  initialRegionSlug = "",
+  initialLocalitySlug = "",
+}: {
+  initialListingType?: string;
+  initialRegionSlug?: string;
+  initialLocalitySlug?: string;
+}) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  const [filters, setFilters] = useState({
+    q: searchParams.get("q") || "",
+    region_slug: initialRegionSlug || searchParams.get("region_slug") || "",
+    locality_slug: initialLocalitySlug || searchParams.get("locality_slug") || "",
+    localities: searchParams.get("localities") || "",
+    listing_type: initialListingType || searchParams.get("listing_type") || "",
+    property_group: searchParams.get("property_group") || "",
+    category: searchParams.get("category") || "",
+    min_price: searchParams.get("min_price") || "",
+    max_price: searchParams.get("max_price") || "",
+    bedrooms: searchParams.get("bedrooms") || "",
+    bathrooms: searchParams.get("bathrooms") || "",
+    min_area: searchParams.get("min_area") || "",
+    furnishing_status: searchParams.get("furnishing_status") || "",
+    has_parking: searchParams.get("has_parking") === "true",
+    possession_status: searchParams.get("possession_status") || "",
+    rera_registered: searchParams.get("rera_registered") === "true",
+    verified_only: searchParams.get("verified_only") === "true",
+    sort_by: searchParams.get("sort_by") || "newest",
+  });
+
+  const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<"grid" | "list" | "map">("grid");
+  const [selectedMapProp, setSelectedMapProp] = useState<PropertySummary | null>(null);
+  const [data, setData] = useState<{ items: PropertySummary[]; total: number; total_pages: number }>({
+    items: [],
+    total: 0,
+    total_pages: 1,
+  });
+  const [regions, setRegions] = useState<BengaluruRegion[]>([]);
+  const [localities, setLocalities] = useState<BengaluruLocality[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchBengaluruRegions(false).then(setRegions).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetchBengaluruLocalities(filters.region_slug ? { region_slug: filters.region_slug } : undefined)
+      .then(setLocalities)
+      .catch(() => {});
+  }, [filters.region_slug]);
+
+  const fetchProperties = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      qs.set("page", String(page));
+      qs.set("page_size", "12");
+      Object.entries(filters).forEach(([k, v]) => {
+        if (typeof v === "boolean") {
+          if (v) qs.set(k, "true");
+        } else if (v) {
+          qs.set(k, v);
+        }
+      });
+      const res = await apiFetch(`/properties/bengaluru?${qs.toString()}`);
+      setData(res);
+      if (res.items?.length > 0) setSelectedMapProp(res.items[0]);
+      else setSelectedMapProp(null);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page]);
+
+  useEffect(() => {
+    fetchProperties();
+  }, [fetchProperties]);
+
+  const clearFilters = () => {
+    setFilters({
+      q: "", region_slug: "", locality_slug: "", localities: "", listing_type: "",
+      property_group: "", category: "", min_price: "", max_price: "", bedrooms: "",
+      bathrooms: "", min_area: "", furnishing_status: "", has_parking: false,
+      possession_status: "", rera_registered: false, verified_only: false, sort_by: "newest",
+    });
+    setPage(1);
+    router.push("/properties");
+  };
+
+  const activeRegionObj = regions.find((r) => r.slug === filters.region_slug);
+  const activeLocalityObj = localities.find((l) => l.slug === filters.locality_slug);
+
+  return (
+    <div className="min-h-screen bg-slate-50/60 pb-16">
+      {/* Header Bar */}
+      <div className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                Bengaluru, Karnataka • Database-Driven Search
+              </p>
+              <h1 className="mt-1 text-3xl font-extrabold text-slate-900">
+                {activeLocalityObj
+                  ? `Properties in ${activeLocalityObj.locality}, ${activeLocalityObj.region_name}`
+                  : activeRegionObj
+                  ? `Properties in ${activeRegionObj.name}`
+                  : filters.localities
+                  ? `Bengaluru Properties in ${filters.localities}`
+                  : "Explore Bengaluru Properties"}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                Showing <span className="font-bold text-blue-700">{data.total}</span> matching Bengaluru properties
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={filters.sort_by}
+                onChange={(e) => { setFilters({ ...filters, sort_by: e.target.value }); setPage(1); }}
+                className="input-premium !w-auto"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="popularity">Sort: Popularity</option>
+                <option value="relevance">Sort: Relevance</option>
+              </select>
+
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+                {[
+                  { id: "grid", icon: LayoutGrid, label: "Grid" },
+                  { id: "list", icon: List, label: "List" },
+                  { id: "map", icon: MapIcon, label: "Map" },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setViewMode(m.id as any)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      viewMode === m.id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <m.icon className="h-3.5 w-3.5" /> {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Filters Sidebar — Bengaluru Only */}
+          <aside className="lg:col-span-3">
+            <div className="card-premium sticky top-24 p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <SlidersHorizontal className="h-4 w-4 text-blue-600" /> Bengaluru Filters
+                </span>
+                <button
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Clear All
+                </button>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Keyword / PIN Code</label>
+                <div className="relative mt-1">
+                  <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+                  <input
+                    value={filters.q}
+                    onChange={(e) => { setFilters({ ...filters, q: e.target.value }); setPage(1); }}
+                    placeholder="Whitefield, 560066, Villa..."
+                    className="input-premium pl-9"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Bengaluru Region</label>
+                <select
+                  value={filters.region_slug}
+                  onChange={(e) => {
+                    setFilters({ ...filters, region_slug: e.target.value, locality_slug: "", localities: "" });
+                    setPage(1);
+                  }}
+                  className="input-premium mt-1"
+                >
+                  <option value="">All 5 Regions</option>
+                  {regions.map((r) => (
+                    <option key={r.id} value={r.slug}>
+                      {r.name} ({r.property_count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  Locality ({localities.length} available)
+                </label>
+                <select
+                  value={filters.locality_slug}
+                  onChange={(e) => {
+                    setFilters({ ...filters, locality_slug: e.target.value, localities: "" });
+                    setPage(1);
+                  }}
+                  className="input-premium mt-1"
+                >
+                  <option value="">All Localities</option>
+                  {localities.map((l) => (
+                    <option key={l.id} value={l.slug}>
+                      {l.locality} {l.is_peripheral ? "(Peripheral)" : ""} ({l.property_count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Buy / Rent</label>
+                  <select
+                    value={filters.listing_type}
+                    onChange={(e) => { setFilters({ ...filters, listing_type: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">All</option>
+                    <option value="buy">Buy</option>
+                    <option value="rent">Rent</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Segment</label>
+                  <select
+                    value={filters.property_group}
+                    onChange={(e) => { setFilters({ ...filters, property_group: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">All</option>
+                    <option value="residential">Residential</option>
+                    <option value="commercial">Commercial</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Property Type</label>
+                <select
+                  value={filters.category}
+                  onChange={(e) => { setFilters({ ...filters, category: e.target.value }); setPage(1); }}
+                  className="input-premium mt-1"
+                >
+                  <option value="">All Categories</option>
+                  <option value="apartment">Apartment / Flat</option>
+                  <option value="villa">Villa</option>
+                  <option value="independent_house">Independent House</option>
+                  <option value="plot">Residential Plot</option>
+                  <option value="commercial">Commercial / Shop</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Min Price (₹)</label>
+                  <input
+                    type="number"
+                    value={filters.min_price}
+                    onChange={(e) => { setFilters({ ...filters, min_price: e.target.value }); setPage(1); }}
+                    placeholder="8000000"
+                    className="input-premium mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Max Price (₹)</label>
+                  <input
+                    type="number"
+                    value={filters.max_price}
+                    onChange={(e) => { setFilters({ ...filters, max_price: e.target.value }); setPage(1); }}
+                    placeholder="20000000"
+                    className="input-premium mt-1"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Min BHK</label>
+                  <select
+                    value={filters.bedrooms}
+                    onChange={(e) => { setFilters({ ...filters, bedrooms: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">Any</option>
+                    <option value="1">1+ BHK</option>
+                    <option value="2">2+ BHK</option>
+                    <option value="3">3+ BHK</option>
+                    <option value="4">4+ BHK</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Min Bath</label>
+                  <select
+                    value={filters.bathrooms}
+                    onChange={(e) => { setFilters({ ...filters, bathrooms: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">Any</option>
+                    <option value="1">1+</option>
+                    <option value="2">2+</option>
+                    <option value="3">3+</option>
+                    <option value="4">4+</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Furnishing</label>
+                  <select
+                    value={filters.furnishing_status}
+                    onChange={(e) => { setFilters({ ...filters, furnishing_status: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">Any</option>
+                    <option value="fully_furnished">Fully</option>
+                    <option value="semi_furnished">Semi</option>
+                    <option value="unfurnished">Unfurnished</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Possession</label>
+                  <select
+                    value={filters.possession_status}
+                    onChange={(e) => { setFilters({ ...filters, possession_status: e.target.value }); setPage(1); }}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">Any</option>
+                    <option value="ready_to_move">Ready to Move</option>
+                    <option value="under_construction">Under Const.</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-700">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.rera_registered}
+                    onChange={(e) => { setFilters({ ...filters, rera_registered: e.target.checked }); setPage(1); }}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  RERA Registered Only
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.has_parking}
+                    onChange={(e) => { setFilters({ ...filters, has_parking: e.target.checked }); setPage(1); }}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  Parking Available
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.verified_only}
+                    onChange={(e) => { setFilters({ ...filters, verified_only: e.target.checked }); setPage(1); }}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  Verified Live Listings Only
+                </label>
+              </div>
+            </div>
+          </aside>
+
+          {/* Results Area */}
+          <div className="lg:col-span-9">
+            {loading ? (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="h-96 animate-pulse rounded-2xl bg-slate-200/70" />)}
+              </div>
+            ) : data.items.length === 0 ? (
+              <div className="card-premium p-12 text-center">
+                <p className="text-lg font-bold text-slate-900">No Bengaluru properties matched your filters</p>
+                <p className="mt-1 text-sm text-slate-500">Try selecting another Bengaluru region, locality, or price range.</p>
+                <button onClick={clearFilters} className="btn-gradient-primary mt-5">Clear All Filters</button>
+              </div>
+            ) : viewMode === "map" ? (
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="space-y-4 lg:col-span-7">
+                  {selectedMapProp && (
+                    <>
+                      <PropertyMap
+                        latitude={(selectedMapProp as any).latitude}
+                        longitude={(selectedMapProp as any).longitude}
+                        title={selectedMapProp.title}
+                        address={`${selectedMapProp.locality}, ${(selectedMapProp as any).region_name || "Bengaluru"}`}
+                      />
+                      <div className="card-premium p-4 flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">{selectedMapProp.title}</p>
+                          <p className="text-xs text-slate-500">{selectedMapProp.locality}, Bengaluru • {selectedMapProp.price_display}</p>
+                        </div>
+                        <Link href={`/property/${selectedMapProp.slug}`} className="btn-gradient-primary !py-2 text-xs shrink-0">
+                          Open Details <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="space-y-3 lg:col-span-5 max-h-[540px] overflow-y-auto pr-1">
+                  {data.items.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => setSelectedMapProp(p)}
+                      className={`w-full text-left rounded-2xl border p-3.5 transition ${
+                        selectedMapProp?.id === p.id
+                          ? "border-blue-500 bg-blue-50/70 shadow-sm"
+                          : "border-slate-200 bg-white hover:border-blue-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-slate-900 line-clamp-1">{p.title}</p>
+                        <span className="rounded-lg bg-blue-600 px-2 py-0.5 text-[11px] font-extrabold text-white shrink-0">
+                          {p.price_display}
+                        </span>
+                      </div>
+                      <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                        <MapPin className="h-3.5 w-3.5 text-cyan-600" /> {p.locality}, {(p as any).region_name || "Bengaluru"}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className={viewMode === "grid" ? "grid gap-6 sm:grid-cols-2 xl:grid-cols-3" : "space-y-5"}>
+                {data.items.map((prop) => <PropertyCard key={prop.id} property={prop} layout={viewMode} />)}
+              </div>
+            )}
+
+            {data.total_pages > 1 && (
+              <div className="mt-10 flex items-center justify-center gap-2">
+                <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="btn-outline-light disabled:opacity-40">
+                  <ChevronLeft className="h-4 w-4" /> Prev
+                </button>
+                <span className="px-4 text-sm font-bold text-slate-700">Page {page} of {data.total_pages}</span>
+                <button disabled={page >= data.total_pages} onClick={() => setPage((p) => p + 1)} className="btn-outline-light disabled:opacity-40">
+                  Next <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function PropertiesPage() {
+  return (
+    <Suspense fallback={<div className="p-12 text-center text-slate-500">Loading Bengaluru properties...</div>}>
+      <PropertiesExplorer />
+    </Suspense>
+  );
+}

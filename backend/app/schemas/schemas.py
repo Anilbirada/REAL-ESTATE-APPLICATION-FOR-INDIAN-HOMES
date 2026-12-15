@@ -1,0 +1,316 @@
+from datetime import datetime, date
+from typing import Optional, Any
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
+
+
+# --- Auth & Users ---
+class UserRegister(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=150)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    password: str = Field(min_length=8, max_length=128)
+    role: str = Field(default="buyer")  # buyer, owner, agent, builder, tenant
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    bio: Optional[str] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    preferred_cities: Optional[str] = None
+    min_budget_inr: Optional[float] = None
+    max_budget_inr: Optional[float] = None
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+    full_name: str
+    phone: Optional[str] = None
+    role: str
+    role_display: str
+    is_active: bool
+    is_verified: bool
+    is_suspended: bool
+    is_demo: bool = False
+    created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+# --- Properties ---
+class PropertyCreate(BaseModel):
+    title: str = Field(default="", max_length=255)
+    description: str = Field(default="")
+    listing_type: str = Field(default="buy", pattern="^(buy|rent|pg|flatmate)$")
+    category: str = Field(default="apartment", pattern="^(apartment|villa|independent_house|plot|commercial|penthouse|pg_coliving|flatmate)$")
+    posted_by_type: str = Field(default="owner", pattern="^(owner|agent|builder|tenant|buyer)$")
+    is_zero_brokerage: bool = False
+    is_recently_launched: bool = False
+    property_subtype: Optional[str] = None
+    preferred_tenants: Optional[str] = None
+    owner_contact_name: Optional[str] = None
+    owner_contact_phone: Optional[str] = None
+    owner_contact_email: Optional[str] = None
+    preferred_contact_method: Optional[str] = "phone_whatsapp"
+    state_name: str = Field(default="Karnataka", max_length=100)
+    city_name: str = Field(default="Bengaluru", max_length=100)
+    region_id: Optional[int] = None
+    region_name: Optional[str] = None
+    location_id: Optional[int] = None
+    locality: str = Field(default="", max_length=150)
+    address: Optional[str] = None
+    pincode: str = Field(default="", max_length=12)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    price_inr: float = Field(default=5000000, ge=0)
+    maintenance_monthly_inr: Optional[float] = Field(default=None, ge=0)
+    security_deposit_inr: Optional[float] = Field(default=None, ge=0)
+    bedrooms: int = Field(default=0, ge=0, le=20)
+    bathrooms: int = Field(default=0, ge=0, le=20)
+    balconies: int = Field(default=0, ge=0, le=10)
+    built_up_area_sqft: float = Field(default=1200, ge=0)
+    carpet_area_sqft: Optional[float] = Field(default=None, gt=0)
+    plot_area_sqft: Optional[float] = Field(default=None, gt=0)
+    furnishing_status: str = Field(default="semi_furnished", pattern="^(unfurnished|semi_furnished|fully_furnished)$")
+    parking_count: int = Field(default=1, ge=0, le=20)
+    parking_type: Optional[str] = "Covered"
+    facing: Optional[str] = "East"
+    floor_number: Optional[int] = None
+    total_floors: Optional[int] = None
+    property_age_years: int = Field(default=0, ge=0, le=100)
+    possession_status: str = Field(default="ready_to_move", pattern="^(ready_to_move|under_construction)$")
+    rera_registered: bool = False
+    rera_number: Optional[str] = None
+    nearby_schools: Optional[str] = None
+    nearby_hospitals: Optional[str] = None
+    nearby_shopping: Optional[str] = None
+    nearby_transport: Optional[str] = None
+    video_url: Optional[str] = None
+    amenity_names: list[str] = Field(default_factory=list)
+    image_urls: list[str] = Field(default_factory=list)
+    agent_id: Optional[int] = None
+    builder_id: Optional[int] = None
+    status: str = Field(default="pending_approval")
+
+
+class PropertyUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=5, max_length=255)
+    description: Optional[str] = Field(default=None, min_length=10)
+    price_inr: Optional[float] = Field(default=None, gt=0)
+    status: Optional[str] = None
+    bedrooms: Optional[int] = Field(default=None, ge=0)
+    bathrooms: Optional[int] = Field(default=None, ge=0)
+    built_up_area_sqft: Optional[float] = Field(default=None, gt=0)
+    furnishing_status: Optional[str] = None
+    possession_status: Optional[str] = None
+    rera_registered: Optional[bool] = None
+    rera_number: Optional[str] = None
+    is_featured: Optional[bool] = None
+    agent_id: Optional[int] = None
+    locality: Optional[str] = None
+    address: Optional[str] = None
+
+
+class PropertyModeration(BaseModel):
+    action: str = Field(pattern="^(approve|reject|verify|publish|unpublish|hide|suspend|toggle_zero_brokerage|toggle_recently_launched)$")
+    reason: Optional[str] = None
+
+
+class PropertyReportCreate(BaseModel):
+    reason: str = Field(min_length=3, max_length=80)
+    details: Optional[str] = None
+
+
+class OwnerPropertyStatusUpdate(BaseModel):
+    action: str = Field(pattern="^(mark_sold|mark_rented|renew)$")
+
+
+class ReviewCreate(BaseModel):
+    property_id: Optional[int] = None
+    agent_id: Optional[int] = None
+    rating: int = Field(ge=1, le=5)
+    title: Optional[str] = Field(default=None, max_length=200)
+    comment: str = Field(min_length=5, max_length=2000)
+
+
+# --- CRM & Site Visits ---
+class EnquiryCreate(BaseModel):
+    property_id: Optional[int] = None
+    name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    phone: str = Field(min_length=7, max_length=25)
+    enquiry_type: str = Field(default="general")
+    message: str = Field(min_length=5, max_length=2000)
+
+
+class LeadCreate(BaseModel):
+    property_id: Optional[int] = None
+    assigned_agent_id: Optional[int] = None
+    customer_name: str = Field(min_length=2, max_length=150)
+    customer_email: EmailStr
+    customer_phone: str = Field(min_length=7, max_length=25)
+    source: str = "website"
+    status: str = "new"
+    priority: str = "medium"
+    budget_inr: Optional[float] = None
+    preferred_city: Optional[str] = None
+    next_followup_at: Optional[datetime] = None
+    notes: Optional[str] = None
+
+
+class LeadUpdate(BaseModel):
+    status: Optional[str] = None
+    priority: Optional[str] = None
+    assigned_agent_id: Optional[int] = None
+    next_followup_at: Optional[datetime] = None
+    lost_reason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class LeadActivityCreate(BaseModel):
+    activity_type: str = "note"
+    content: str = Field(min_length=2, max_length=2000)
+
+
+class SiteVisitCreate(BaseModel):
+    property_id: int
+    visitor_name: str = Field(min_length=2, max_length=150)
+    visitor_email: EmailStr
+    visitor_phone: str = Field(min_length=7, max_length=25)
+    visit_date: date
+    time_slot: str = Field(min_length=3, max_length=40)
+    notes: Optional[str] = None
+
+
+class SiteVisitUpdate(BaseModel):
+    status: Optional[str] = None
+    visit_date: Optional[date] = None
+    time_slot: Optional[str] = None
+    agent_id: Optional[int] = None
+    feedback: Optional[str] = None
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+
+
+# --- Bookings, Payments & Rentals ---
+class BookingCreate(BaseModel):
+    property_id: int
+    customer_name: str = Field(min_length=2, max_length=150)
+    customer_email: EmailStr
+    customer_phone: str = Field(min_length=7, max_length=25)
+    booking_amount_inr: float = Field(gt=0)
+    notes: Optional[str] = None
+
+
+class BookingStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(requested|reserved|confirmed|agreement_signed|completed|cancelled|refunded)$")
+    cancellation_reason: Optional[str] = None
+    refund_amount_inr: Optional[float] = Field(default=None, ge=0)
+
+
+class PaymentOrderCreate(BaseModel):
+    booking_id: Optional[int] = None
+    rental_agreement_id: Optional[int] = None
+    payment_category: str = Field(default="booking")
+    amount_inr: float = Field(gt=0)
+    payment_method: str = Field(default="upi")
+
+
+class PaymentVerifyRequest(BaseModel):
+    payment_id: int
+    provider_order_id: str
+    provider_payment_id: str
+    signature: str
+
+
+class PaymentRefundRequest(BaseModel):
+    refund_amount_inr: float = Field(gt=0)
+    reason: Optional[str] = None
+
+
+class RentalAgreementCreate(BaseModel):
+    property_id: int
+    tenant_user_id: int
+    monthly_rent_inr: float = Field(gt=0)
+    security_deposit_inr: float = Field(ge=0)
+    rent_due_day: int = Field(default=5, ge=1, le=28)
+    start_date: date
+    end_date: date
+    terms_notes: Optional[str] = None
+
+
+class MaintenanceCreate(BaseModel):
+    rental_agreement_id: int
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=5)
+    priority: str = Field(default="medium", pattern="^(low|medium|high|urgent)$")
+
+
+class ExpenseCreate(BaseModel):
+    property_id: Optional[int] = None
+    category: str
+    title: str
+    amount_inr: float = Field(gt=0)
+    expense_date: date
+    notes: Optional[str] = None
+
+
+class AdminUserUpdate(BaseModel):
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+    is_suspended: Optional[bool] = None
+    is_verified: Optional[bool] = None
+
+
+class SettingUpdate(BaseModel):
+    value: str
+    description: Optional[str] = None
+
+
+class LocalityCreate(BaseModel):
+    region_id: int
+    locality: str = Field(min_length=2, max_length=150)
+    pincode: str = Field(min_length=6, max_length=12)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    is_peripheral: bool = False
+    is_popular: bool = False
+
+
+class LocalityUpdate(BaseModel):
+    region_id: Optional[int] = None
+    locality: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    pincode: Optional[str] = Field(default=None, min_length=6, max_length=12)
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    is_peripheral: Optional[bool] = None
+    is_popular: Optional[bool] = None
+    is_active: Optional[bool] = None
+    reassign_to_locality_id: Optional[int] = None

@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+
+export const metadata: Metadata = {
+  title: {
+    default: "INDIAN HOMES — Bengaluru Real Estate Marketplace & Property Management",
+    template: "%s | INDIAN HOMES",
+  },
+  description:
+    "Buy, sell, rent, and manage residential apartments, luxury villas, independent houses, plots, and commercial offices across all 5 regions and 74 localities of Bengaluru, Karnataka.",
+  icons: { icon: "/favicon.svg" },
+  openGraph: {
+    title: "INDIAN HOMES — Bengaluru's Premier Real Estate Ecosystem",
+    description: "Explore properties across North, South, East, West & Central Bengaluru with RERA insights, CRM, site visits, and digital property management.",
+    type: "website",
+    locale: "en_IN",
+    siteName: "INDIAN HOMES",
+  },
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <link rel="preload" as="image" href="/hero/slide-1-bengaluru-metro.webp" type="image/webp" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body
+        className="min-h-screen bg-white text-slate-900 flex flex-col"
+        style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif" }}
+      >
+        <AuthProvider>
+          <Navbar />
+          <main className="flex-1">{children}</main>
+          <Footer />
+          {/* Mobile Quick Floating CTA for 1-tap Free Property Posting */}
+          <Link
+            href="/post-property"
+            className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-emerald-600/30 lg:hidden"
+          >
+            + Post Property FREE
+          </Link>
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}
