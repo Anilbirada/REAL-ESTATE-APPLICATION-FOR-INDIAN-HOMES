@@ -1,17 +1,44 @@
-# INDIAN HOMES — Enterprise Real Estate Management & Property Marketplace
+# INDIAN HOMES — Bengaluru Real Estate Marketplace & Enterprise Property Management
 
-**INDIAN HOMES** is an end-to-end, production-ready Indian Real Estate Ecosystem built with **Next.js (React + TypeScript + Tailwind CSS + Recharts + Framer Motion)** and **Python FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL / Redis**.
+[![Live on Vercel](https://img.shields.io/badge/Live%20Demo-indian--homes.vercel.app-0F2952?style=for-the-badge&logo=vercel&logoColor=white)](https://indian-homes.vercel.app)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.12-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+
+**Live Website:** https://indian-homes.vercel.app  
+**API Health Check:** https://indian-homes.vercel.app/health  
+**GitHub Repository:** https://github.com/Anilbirada/REAL-ESTATE-APPLICATION-FOR-INDIAN-HOMES
+
+**INDIAN HOMES** is an end-to-end, production-ready **Bengaluru Real Estate Ecosystem** built with **Next.js 15 (React 19 + TypeScript + Tailwind CSS + Recharts + Framer Motion)** and **Python FastAPI + SQLAlchemy 2.0 + Alembic + PostgreSQL / SQLite**, deployed as a unified multi-service application on **Vercel Services**.
+
+---
+
+## Live Quick Links
+
+- **Homepage & 6-Category Search**: https://indian-homes.vercel.app/
+- **Bengaluru Regions & 74 Localities**: https://indian-homes.vercel.app/properties/bengaluru
+- **Newly Launched Projects**: https://indian-homes.vercel.app/projects
+- **Post Your Property FREE**: https://indian-homes.vercel.app/post-property
+- **Advertise With Us**: https://indian-homes.vercel.app/advertise
+- **About INDIAN HOMES**: https://indian-homes.vercel.app/about
+- **Sign In & Role Dashboards**: https://indian-homes.vercel.app/login
 
 ---
 
 ## Key Capabilities
 
-- **Public Property Marketplace**: Hero search (Buy / Rent / Sell), Popular Indian Cities, Featured / Luxury / Affordable / Commercial collections, Top Agents, Popular Builders, Testimonials, SEO city pages (`/properties/buy/bengaluru`, `/properties/rent/hyderabad`), dynamic `sitemap.xml` & `robots.txt`.
-- **Advanced Search Engine**: 19+ filters (State, City, Locality, Category, Buy/Rent, Price range in INR, BHK, Bathrooms, Area, Furnishing, Parking, Possession, RERA, Posted By, Verified), sorting, pagination, Grid / List / Map view.
-- **Property Details & Engagement**: Multi-image gallery, specifications, amenities, nearby schools/hospitals/shopping/transit, map preview, Send Enquiry (auto-creates CRM lead), Schedule Site Visit (conflict detection), Booking Reservation + Test-Mode Payment verification, Wishlist, Compare (up to 4), WhatsApp & Call actions.
-- **Role-Based Access Control (9 Roles)**: Super Admin, Admin, Property Manager, Sales Manager, Real Estate Agent, Builder / Developer, Property Owner, Buyer, and Tenant — each with a tailored dashboard.
-- **Enterprise Modules**: Property Management & Moderation, Real Estate CRM & Sales Pipeline, Site Visit Workflow, Configurable Booking & Test-Mode Payment Gateway (HMAC verified, never stores raw card data), Rental & Maintenance Management, Secure Document Vault, In-App Notification History, Real-DB Admin Analytics & Audit Logs.
-- **30+ Seeded DEMO Properties**: All 30 required Indian demo listings across 12 cities (plus 4 rental listings), each with 3+ unique, category-matched photos and clearly labelled as `DEMO`.
+- **Bengaluru-Only Location Intelligence**: Complete structured hierarchy — **Karnataka → Bengaluru → 5 Regions** (`North`, `South`, `East`, `West`, `Central`) → **74 Unique Localities** (including peripheral coverage for Devanahalli & Anekal), with Admin Location Management and dynamic SEO routes (`/properties/bengaluru/whitefield`, `/properties/bengaluru/indiranagar`, etc.).
+- **Four Premium Themes with Live Switcher**:
+  1. **Luxury Blue & Gold** *(Default)* — Royal Navy Blue, Champagne Gold & Soft Ivory
+  2. **Modern Minimal White** — Clean White, Professional Blue & Crisp Typography
+  3. **Dark Luxury** — Deep Charcoal, Midnight Slate, Premium Gold & Royal Purple
+  4. **Fresh Green & White** — Emerald Green, Forest Green & Light Mint
+  - Instant switching from the Navbar or Dashboard Settings with persistent `localStorage` storage and zero flash on reload.
+- **Full-Width Animated Hero & Category Switching**: Sequential Ken Burns slideshow with optimized WebP banners and dynamic category-specific search & sections (`BUY`, `RENT`, `COMMERCIAL`, `PG / CO-LIVING`, `PLOTS`, `FLATMATE`).
+- **100% Free Instant Property Posting**: Anyone can post properties with multiple photos for free and publish live immediately (`/post-property`).
+- **Public & Admin Advertisement Management**: Submit sponsored campaigns (`/advertise`), live impression/click/CTR analytics, and full Admin Campaign & Media CMS.
+- **Enterprise Real Estate Modules**: Advanced 19+ filter search, Property Details with Map/Gallery/Compare/Wishlist, Real Estate CRM & Sales Pipeline, Conflict-Free Site Visits, Booking & Test-Mode Payment Verification, Rental Management, Document Vault, Notifications, and Real-DB Region-Wise Analytics.
+- **10 Role-Based Dashboards (RBAC)**: Super Admin, Admin, Property Manager, Sales Manager, Real Estate Agent, Builder / Developer, Property Owner, Buyer, Tenant, and Advertiser.
+- **80+ Seeded Bengaluru DEMO Properties**: Distributed across all 5 Bengaluru regions and all 6 categories, clearly labelled `DEMO`.
 
 ---
 
@@ -26,11 +53,11 @@ python -m venv .venv
 copy .env.example .env
 .\.venv\Scripts\alembic.exe upgrade head
 .\.venv\Scripts\python.exe -m app.db.seed
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8001
 ```
 
-- API Swagger Docs: `http://localhost:8000/docs`
-- Health Check: `http://localhost:8000/health`
+- API Swagger Docs: `http://127.0.0.1:8001/docs`
+- Health Check: `http://127.0.0.1:8001/health`
 
 ### 2. Frontend (Next.js)
 
@@ -58,24 +85,13 @@ npm run dev
 | Property Owner | `owner@indianhomes.in` |
 | Buyer | `buyer@indianhomes.in` |
 | Tenant | `tenant@indianhomes.in` |
-
-> **Security Note**: Never use demo passwords or default `SECRET_KEY` values in production. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
----
-
-## Running Automated Tests
-
-```powershell
-cd backend
-.\.venv\Scripts\pytest.exe --cov=app --cov-report=term-missing
-```
+| Advertiser | `advertiser@indianhomes.in` |
 
 ---
 
-## Production Deployment (Docker Compose + PostgreSQL + Redis + Nginx)
+## Testing & Deployment
 
-```bash
-docker compose up -d --build
-```
-
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for environment variables, HTTPS/TLS, automated database backups, and production checklists.
+- **Backend Pytest Suite**: `cd backend; .\.venv\Scripts\python.exe -m pytest -q` (12 end-to-end & location tests)
+- **Production Build**: `cd frontend; npm run build`
+- **Vercel Deployment**: Configured via [`vercel.json`](./vercel.json) (Next.js frontend + FastAPI backend in one deployment). Connected to `main` for automatic deployments.
+- **Docker / Self-Hosting**: See [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md) and [`docker-compose.yml`](./docker-compose.yml).
