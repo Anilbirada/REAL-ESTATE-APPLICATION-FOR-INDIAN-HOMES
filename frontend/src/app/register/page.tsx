@@ -51,9 +51,8 @@ function RegisterForm() {
     <div className="min-h-screen bg-[var(--color-surface)] py-14 transition-colors duration-300">
       <div className="mx-auto max-w-lg px-4">
         <div className="card-premium p-6 sm:p-8">
-          <span className="inline-flex items-center gap-2 rounded-xl bg-white/95 px-2.5 py-1 shadow-sm">
-            <img src="/logo.png" alt={config.brand_name} className="h-9 w-auto" />
-            <span className="text-xs font-extrabold text-slate-900">{config.brand_name}</span>
+          <span className="inline-flex items-center rounded-xl bg-white/95 px-3 py-1.5 shadow-sm">
+            <img src="/logo.png" alt={config.brand_name} className="h-11 w-auto" />
           </span>
           <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Create Your {config.brand_name} Account</h1>
           <p className="mt-1 text-sm text-slate-600">Join as a Buyer, Property Owner, Real Estate Agent, Builder, or Tenant.</p>

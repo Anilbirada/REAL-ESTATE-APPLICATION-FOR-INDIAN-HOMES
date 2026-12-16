@@ -51,9 +51,8 @@ export default function Footer() {
       <div className="mx-auto w-full max-w-[1600px] px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div>
-            <span className={`inline-flex items-center gap-2 rounded-xl ${isDarkFooter ? "bg-white/95 px-3 py-1.5" : ""}`}>
-              <img src="/logo.png" alt={config.brand_name} className="h-10 w-auto object-contain" />
-              <span className="text-xs font-extrabold tracking-tight text-slate-900">{config.brand_name}</span>
+            <span className={`inline-flex items-center rounded-xl ${isDarkFooter ? "bg-white/95 px-3 py-1.5" : ""}`}>
+              <img src="/logo.png" alt={config.brand_name} className="h-12 w-auto object-contain" />
             </span>
             <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
               {config.hero_headline}. Complete Bengaluru real estate marketplace covering all 5 regions and 74 localities.

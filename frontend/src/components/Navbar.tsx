@@ -98,18 +98,15 @@ export default function Navbar() {
       <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2.5 group shrink-0">
           <span
-            className={`inline-flex items-center gap-2 rounded-xl transition-all duration-200 ${
+            className={`inline-flex items-center rounded-xl transition-all duration-200 ${
               isDarkNav ? "bg-white/95 px-2.5 py-1 shadow-sm" : ""
             }`}
           >
             <img
               src="/logo.png"
               alt={config.brand_name}
-              className="h-9 sm:h-10 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+              className="h-10 sm:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
             />
-            <span className="hidden sm:inline-block text-xs font-extrabold tracking-tight text-slate-900">
-              {config.brand_name}
-            </span>
           </span>
         </Link>
 

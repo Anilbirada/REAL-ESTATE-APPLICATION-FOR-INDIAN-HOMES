@@ -182,9 +182,8 @@ function LoginInner() {
         {/* Login / Forgot Password Card */}
         <div className="card-premium p-6 sm:p-8 lg:col-span-7">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-xl bg-white/95 px-2.5 py-1 shadow-sm">
-              <img src="/logo.png" alt={config.brand_name} className="h-9 w-auto" />
-              <span className="text-xs font-extrabold text-slate-900">{config.brand_name}</span>
+            <span className="inline-flex items-center rounded-xl bg-white/95 px-3 py-1.5 shadow-sm">
+              <img src="/logo.png" alt={config.brand_name} className="h-11 w-auto" />
             </span>
           </div>
 
