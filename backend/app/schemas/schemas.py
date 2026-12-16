@@ -10,11 +10,33 @@ class UserRegister(BaseModel):
     phone: Optional[str] = Field(default=None, max_length=20)
     password: str = Field(min_length=8, max_length=128)
     role: str = Field(default="buyer")  # buyer, owner, agent, builder, tenant
+    terms_accepted: bool = True
+    terms_version: str = Field(default="2026.1", max_length=30)
 
 
 class UserLogin(BaseModel):
-    email: EmailStr
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    identifier: Optional[str] = None
+    country_code: str = Field(default="+91", max_length=8)
     password: str
+
+
+class MobileOtpSendRequest(BaseModel):
+    phone: str = Field(min_length=8, max_length=20)
+    country_code: str = Field(default="+91", max_length=8)
+
+
+class MobileOtpVerifyRequest(BaseModel):
+    phone: str = Field(min_length=8, max_length=20)
+    country_code: str = Field(default="+91", max_length=8)
+    otp_code: str = Field(min_length=4, max_length=10)
+
+
+class MobilePasswordResetConfirm(BaseModel):
+    reset_token: str
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
 
 
 class RefreshTokenRequest(BaseModel):
@@ -55,6 +77,8 @@ class UserOut(BaseModel):
     is_verified: bool
     is_suspended: bool
     is_demo: bool = False
+    terms_version: Optional[str] = None
+    terms_accepted_at: Optional[datetime] = None
     created_at: datetime
 
 

@@ -9,6 +9,8 @@ import {
   ChevronLeft, ChevronRight, PlusCircle, Megaphone, Clock, X, Star, Building2, Award, Pause, Play,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import { useSiteConfig } from "@/context/SiteConfigContext";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -132,6 +134,8 @@ const CATEGORY_BUTTON_GRADIENTS: Record<CategoryKey, string> = {
 
 export default function HomePage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const { config } = useSiteConfig();
   const carouselRef = useRef<HTMLDivElement>(null);
 
   const [categoryTab, setCategoryTab] = useState<CategoryKey>("buy");
@@ -371,18 +375,38 @@ export default function HomePage() {
             </motion.div>
           </AnimatePresence>
 
-          {/* Subtle bottom caption ONLY on pure photography slides (so designed banners stay 100% unobstructed) */}
-          {isPurePhotoSlide && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent px-6 pb-14 pt-16 sm:px-10">
-              <div className="mx-auto max-w-7xl text-white">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider backdrop-blur-md">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-300" /> {activeMedia.category_name} • Bengaluru
+          {/* Official Branding & Customer Headline Banner Overlay with High-Contrast Gradient */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent px-5 pb-12 pt-20 sm:px-10 sm:pb-14">
+            <div className="mx-auto max-w-[1440px] flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div className="max-w-3xl text-white">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/60 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider backdrop-blur-md">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" /> {config.brand_name}
                 </span>
-                <h2 className="mt-2 text-2xl font-extrabold sm:text-4xl drop-shadow">{activeMedia.headline}</h2>
-                <p className="mt-1 max-w-2xl text-xs text-white/90 sm:text-sm">{activeMedia.subheadline}</p>
+                <h1 className="mt-2.5 text-2xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md sm:text-4xl lg:text-5xl">
+                  {config.hero_headline}
+                </h1>
+                <p className="mt-1.5 max-w-2xl text-xs text-slate-200 sm:text-sm">
+                  {activeMedia.subheadline}
+                </p>
+              </div>
+              <div className="pointer-events-auto flex flex-wrap items-center gap-3 shrink-0">
+                <Link
+                  href="/properties"
+                  data-testid="hero-search-property-btn"
+                  className="btn-gradient-primary !px-5 !py-3 text-xs sm:text-sm font-extrabold shadow-xl"
+                >
+                  <Search className="h-4 w-4" /> SEARCH PROPERTY
+                </Link>
+                <Link
+                  href={user ? "/post-property" : "/register?next=/post-property"}
+                  data-testid="hero-post-property-btn"
+                  className="btn-gradient-emerald !px-5 !py-3 text-xs sm:text-sm font-extrabold shadow-xl"
+                >
+                  <PlusCircle className="h-4 w-4" /> POST PROPERTY FREE
+                </Link>
               </div>
             </div>
-          )}
+          </div>
 
           {/* Minimal Left / Right Arrow Buttons */}
           <button
@@ -458,14 +482,14 @@ export default function HomePage() {
                 <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />
                 Bengaluru, Karnataka • 5 Regions • 74 Localities • 100% Free Listing
               </span>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-4xl">
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl">
                 {activeMedia.headline}
-              </h1>
+              </h2>
               <p className="mt-1 text-sm text-[var(--color-text-muted)]">{activeMedia.subheadline}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <Link href="/post-property" className="btn-gradient-emerald px-5 py-2.5 text-xs font-extrabold shadow-md">
-                <PlusCircle className="h-4 w-4" /> POST YOUR PROPERTY FREE
+              <Link href={user ? "/post-property" : "/register?next=/post-property"} className="btn-gradient-emerald px-5 py-2.5 text-xs font-extrabold shadow-md">
+                <PlusCircle className="h-4 w-4" /> POST PROPERTY FREE
               </Link>
               <Link href="/advertise" className="btn-outline-light !py-2.5 text-xs">
                 <Megaphone className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} /> Advertise With Us

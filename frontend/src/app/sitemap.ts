@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/properties/bengaluru`, lastModified: new Date(), priority: 0.95 },
     { url: `${base}/projects`, lastModified: new Date(), priority: 0.9 },
     { url: `${base}/about`, lastModified: new Date(), priority: 0.8 },
+    { url: `${base}/terms-and-conditions`, lastModified: new Date(), priority: 0.7 },
     { url: `${base}/post-property`, lastModified: new Date(), priority: 0.9 },
     { url: `${base}/advertise`, lastModified: new Date(), priority: 0.8 },
     { url: `${base}/agents`, lastModified: new Date(), priority: 0.8 },

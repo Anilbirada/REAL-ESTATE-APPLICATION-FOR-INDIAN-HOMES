@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Building2, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { Building2, Mail, MapPin, Phone, ShieldCheck, Facebook, Instagram, Youtube, Linkedin, MessageCircle, Clock } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useSiteConfig } from "@/context/SiteConfigContext";
 
 const BENGALURU_REGIONS = [
   { name: "North Bengaluru", slug: "north" },
@@ -19,15 +20,24 @@ const POPULAR_LOCALITIES = [
   { name: "Yelahanka", slug: "yelahanka" },
   { name: "Jayanagar", slug: "jayanagar" },
   { name: "Electronic City", slug: "electronic-city" },
-  { name: "Hebbal", slug: "hebbal" },
-  { name: "Sarjapur Road", slug: "sarjapur-road" },
-  { name: "Rajajinagar", slug: "rajajinagar" },
-  { name: "MG Road", slug: "mg-road" },
 ];
 
 export default function Footer() {
   const { theme } = useTheme();
+  const { config } = useSiteConfig();
   const isDarkFooter = theme !== "minimal-white";
+
+  const whatsappHref = config.whatsapp_number
+    ? `https://wa.me/${config.whatsapp_number.replace(/[^0-9]/g, "")}`
+    : "";
+
+  const socialItems = [
+    { name: "Facebook", url: config.social_facebook, icon: Facebook, color: "#1877F2" },
+    { name: "Instagram", url: config.social_instagram, icon: Instagram, color: "#E4405F" },
+    { name: "YouTube", url: config.social_youtube, icon: Youtube, color: "#FF0000" },
+    { name: "LinkedIn", url: config.social_linkedin, icon: Linkedin, color: "#0A66C2" },
+    { name: "WhatsApp", url: whatsappHref, icon: MessageCircle, color: "#25D366" },
+  ];
 
   return (
     <footer
@@ -41,12 +51,12 @@ export default function Footer() {
       <div className="mx-auto w-full max-w-[1600px] px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div>
-            <span className={`inline-flex rounded-xl ${isDarkFooter ? "bg-white/95 px-3 py-1.5" : ""}`}>
-              <img src="/logo.png" alt="INDIAN HOMES" className="h-10 w-auto object-contain" />
+            <span className={`inline-flex items-center gap-2 rounded-xl ${isDarkFooter ? "bg-white/95 px-3 py-1.5" : ""}`}>
+              <img src="/logo.png" alt={config.brand_name} className="h-10 w-auto object-contain" />
+              <span className="text-xs font-extrabold tracking-tight text-slate-900">{config.brand_name}</span>
             </span>
             <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
-              Bengaluru&apos;s end-to-end real estate marketplace and enterprise property management ecosystem covering all
-              5 regions and 74 localities of Bengaluru, Karnataka.
+              {config.hero_headline}. Complete Bengaluru real estate marketplace covering all 5 regions and 74 localities.
             </p>
             <div
               className="mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
@@ -59,10 +69,45 @@ export default function Footer() {
               <ShieldCheck className="h-3.5 w-3.5" />
               Bengaluru, Karnataka • RERA-Ready
             </div>
+
+            {/* Social Media Integration */}
+            <div className="mt-5">
+              <p className="text-xs font-bold uppercase tracking-wider mb-2.5">Follow Us</p>
+              <div className="flex flex-wrap gap-2">
+                {socialItems.map((s) =>
+                  s.url ? (
+                    <a
+                      key={s.name}
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={s.name}
+                      title={s.name}
+                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition hover:opacity-85"
+                      style={{ borderColor: "var(--color-nav-border)", backgroundColor: "var(--color-nav-chip-bg)" }}
+                    >
+                      <s.icon className="h-3.5 w-3.5" style={{ color: s.color }} />
+                      <span>{s.name}</span>
+                    </a>
+                  ) : (
+                    <Link
+                      key={s.name}
+                      href="/contact"
+                      title={`${s.name} — Official URL configurable in Admin Settings`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold opacity-65 transition hover:opacity-100"
+                      style={{ borderColor: "var(--color-nav-border)", backgroundColor: "var(--color-nav-chip-bg)" }}
+                    >
+                      <s.icon className="h-3.5 w-3.5" style={{ color: s.color }} />
+                      <span>{s.name}</span>
+                    </Link>
+                  )
+                )}
+              </div>
+            </div>
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider">Explore INDIAN HOMES</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider">Explore {config.brand_name}</h3>
             <ul className="mt-4 space-y-2 text-sm" style={{ color: "var(--color-footer-muted)" }}>
               <li>
                 <Link href="/properties/bengaluru" className="font-semibold hover:underline" style={{ color: "var(--color-accent)" }}>
@@ -76,7 +121,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/post-property" className="transition hover:underline">
-                  Post Your Property FREE
+                  Post Property FREE
                 </Link>
               </li>
               <li>
@@ -86,12 +131,17 @@ export default function Footer() {
               </li>
               <li>
                 <Link href="/about" className="transition hover:underline">
-                  About INDIAN HOMES
+                  About Us
                 </Link>
               </li>
               <li>
                 <Link href="/contact" className="transition hover:underline">
-                  Contact Support
+                  Contact Us
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms-and-conditions" className="transition hover:underline">
+                  Terms &amp; Conditions
                 </Link>
               </li>
             </ul>
@@ -107,7 +157,7 @@ export default function Footer() {
                   </Link>
                 </li>
               ))}
-              {POPULAR_LOCALITIES.slice(0, 5).map((l) => (
+              {POPULAR_LOCALITIES.map((l) => (
                 <li key={l.slug}>
                   <Link href={`/properties/bengaluru/${l.slug}`} className="transition hover:underline">
                     {l.name}
@@ -118,19 +168,23 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider">Contact INDIAN HOMES</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider">Contact {config.company_name}</h3>
             <ul className="mt-4 space-y-3 text-sm" style={{ color: "var(--color-footer-muted)" }}>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                <span>Whitefield Main Road, East Bengaluru, Karnataka 560066</span>
+                <span>{config.office_address}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                <span>+91 1800-120-4663 (Toll Free)</span>
+                <span>{config.contact_phone}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                <span>support@indianhomes.in</span>
+                <span>{config.contact_email}</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Clock className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
+                <span>{config.business_hours}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Building2 className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
@@ -146,11 +200,13 @@ export default function Footer() {
           className="mt-10 border-t pt-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs"
           style={{ borderColor: "var(--color-nav-border)", color: "var(--color-footer-muted)" }}
         >
-          <p>© {new Date().getFullYear()} INDIAN HOMES — Bengaluru Real Estate Platform.</p>
           <p>
-            Listings marked <span className="font-semibold text-amber-400">DEMO</span> are illustrative demonstration records,
-            not verified live market listings. Peripheral areas (Devanahalli, Anekal) represent extended Bengaluru market coverage.
+            © {new Date().getFullYear()} {config.brand_name}.{" "}
+            <Link href="/terms-and-conditions" className="underline hover:opacity-80">
+              Terms &amp; Conditions
+            </Link>
           </p>
+          <p>{config.footer_note}</p>
         </div>
       </div>
     </footer>

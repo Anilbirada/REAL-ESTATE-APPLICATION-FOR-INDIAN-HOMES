@@ -559,7 +559,10 @@ export default function FreePostPropertyPage() {
 
               <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs font-semibold text-emerald-800">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-                Listing Fee: <strong>₹0 (100% FREE)</strong>. Your property will go live immediately upon submission.
+                <span>
+                  Listing Fee: <strong>₹0 (100% FREE)</strong>. Your property will go live immediately upon submission. By publishing, you agree to our{" "}
+                  <Link href="/terms-and-conditions" target="_blank" className="underline font-bold">Terms and Conditions</Link>.
+                </span>
               </div>
 
               <div className="flex justify-between pt-2">

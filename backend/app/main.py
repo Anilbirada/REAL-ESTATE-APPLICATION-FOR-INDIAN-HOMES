@@ -6,8 +6,9 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.db.session import SessionLocal
+from app.db.session import SessionLocal, get_db
 from app.api.v1 import auth, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads
+from app.api.v1.admin import get_public_site_config
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -28,14 +29,23 @@ app.add_middleware(
 
 
 def _bootstrap_vercel_db() -> None:
-    """Auto-initialize and seed the ephemeral /tmp SQLite DB on Vercel cold starts when no external Postgres URL is configured."""
+    """Auto-initialize and seed the database on Vercel if tables/seed rows are not yet present."""
     if os.environ.get("VERCEL") != "1":
         return
-    if not settings.DATABASE_URL.startswith("sqlite"):
-        return
-    db_file = Path("/tmp/indian_homes.db")
-    if db_file.exists() and db_file.stat().st_size > 4096:
-        return
+    if settings.DATABASE_URL.startswith("sqlite"):
+        db_file = Path("/tmp/indian_homes.db")
+        if db_file.exists() and db_file.stat().st_size > 4096:
+            return
+    else:
+        # For external PostgreSQL: skip seeding if roles already exist
+        try:
+            with SessionLocal() as db:
+                count = db.execute(text("SELECT COUNT(*) FROM roles")).scalar()
+                if count and count > 0:
+                    return
+        except Exception:
+            # Table doesn't exist yet — proceed to create tables & seed once
+            pass
     try:
         from app.db.seed import seed_database
         seed_database()
@@ -72,6 +82,13 @@ for prefix in (api_prefix, "/api"):
     app.include_router(notifications.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(ads.router, prefix=prefix)
+
+
+@app.get("/api/v1/site-config", tags=["Site Configuration"])
+@app.get("/api/site-config", tags=["Site Configuration"])
+def public_site_config():
+    with SessionLocal() as db:
+        return get_public_site_config(db)
 
 
 @app.get("/health", tags=["System"])

@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useSiteConfig } from "@/context/SiteConfigContext";
 
 function RegisterForm() {
   const { register } = useAuth();
+  const { config } = useSiteConfig();
   const router = useRouter();
   const params = useSearchParams();
+  const nextUrl = params.get("next") || "/dashboard";
 
   const [form, setForm] = useState({
     full_name: "",
@@ -18,16 +21,25 @@ function RegisterForm() {
     password: "",
     role: params.get("role") || "buyer",
   });
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    if (!termsAccepted) {
+      setError("Please agree to the Terms and Conditions and Privacy Policy before registering.");
+      return;
+    }
     setBusy(true);
     try {
-      await register(form);
-      router.push("/dashboard");
+      await register({
+        ...form,
+        terms_accepted: true,
+        terms_version: config.terms_version || "2026.1",
+      });
+      router.push(nextUrl);
     } catch (err: any) {
       setError(err.message || "Registration failed");
     } finally {
@@ -38,45 +50,63 @@ function RegisterForm() {
   return (
     <div className="min-h-screen bg-[var(--color-surface)] py-14 transition-colors duration-300">
       <div className="mx-auto max-w-lg px-4">
-        <div className="card-premium p-8">
-          <span className="inline-flex rounded-xl bg-white/95 px-2.5 py-1">
-            <img src="/logo.png" alt="INDIAN HOMES" className="h-9 w-auto" />
+        <div className="card-premium p-6 sm:p-8">
+          <span className="inline-flex items-center gap-2 rounded-xl bg-white/95 px-2.5 py-1 shadow-sm">
+            <img src="/logo.png" alt={config.brand_name} className="h-9 w-auto" />
+            <span className="text-xs font-extrabold text-slate-900">{config.brand_name}</span>
           </span>
-          <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Create Your INDIAN HOMES Account</h1>
+          <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Create Your {config.brand_name} Account</h1>
           <p className="mt-1 text-sm text-slate-600">Join as a Buyer, Property Owner, Real Estate Agent, Builder, or Tenant.</p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
               <label className="text-xs font-bold text-slate-700">Account Role</label>
               <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="input-premium mt-1">
-                <option value="buyer">Buyer — Search, Shortlist & Book Homes</option>
-                <option value="owner">Property Owner / Seller — List & Sell/Rent</option>
-                <option value="agent">Real Estate Agent — CRM, Listings & Commissions</option>
+                <option value="buyer">Buyer — Search, Shortlist &amp; Book Homes</option>
+                <option value="owner">Property Owner / Seller — List &amp; Sell/Rent</option>
+                <option value="agent">Real Estate Agent — CRM, Listings &amp; Commissions</option>
                 <option value="builder">Builder / Developer — Manage Projects</option>
-                <option value="tenant">Tenant — Rent & Maintenance Portal</option>
+                <option value="tenant">Tenant — Rent &amp; Maintenance Portal</option>
               </select>
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-700">Full Name</label>
+              <label className="text-xs font-bold text-slate-700">Full Name *</label>
               <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="e.g. Aarav Sharma" className="input-premium mt-1" />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-bold text-slate-700">Email Address</label>
+                <label className="text-xs font-bold text-slate-700">Email Address *</label>
                 <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="aarav@example.com" className="input-premium mt-1" />
               </div>
               <div>
-                <label className="text-xs font-bold text-slate-700">Phone (+91)</label>
-                <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91-9876543210" className="input-premium mt-1" />
+                <label className="text-xs font-bold text-slate-700">Mobile Number (+91) *</label>
+                <input required type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="9876543210" className="input-premium mt-1" />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-700">Password (min 8 characters)</label>
+              <label className="text-xs font-bold text-slate-700">Password (min 8 characters) *</label>
               <input required minLength={8} type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Create a strong password" className="input-premium mt-1" />
             </div>
+
+            <label className="flex items-start gap-2.5 rounded-xl border p-3 text-xs cursor-pointer" style={{ borderColor: "var(--color-border)" }}>
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                data-testid="terms-checkbox"
+                className="mt-0.5 h-4 w-4 rounded"
+              />
+              <span className="leading-relaxed text-slate-700">
+                I agree to the{" "}
+                <Link href="/terms-and-conditions" target="_blank" className="font-bold text-blue-600 underline">
+                  Terms and Conditions
+                </Link>{" "}
+                and Privacy Policy.
+              </span>
+            </label>
 
             {error && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
@@ -96,8 +126,8 @@ function RegisterForm() {
 
           <p className="mt-6 text-center text-sm text-slate-600">
             Already have an account?{" "}
-            <Link href="/login" className="font-bold text-blue-600 hover:underline">
-              Sign In
+            <Link href={`/login${nextUrl !== "/dashboard" ? `?next=${encodeURIComponent(nextUrl)}` : ""}`} className="font-bold text-blue-600 hover:underline">
+              Sign In with Mobile
             </Link>
           </p>
         </div>

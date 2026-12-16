@@ -22,8 +22,16 @@ interface AuthContextValue {
   wishlistIds: number[];
   compareIds: number[];
   unreadNotifications: number;
-  login: (email: string, password: string) => Promise<AuthUser>;
-  register: (payload: { email: string; full_name: string; phone?: string; password: string; role: string }) => Promise<AuthUser>;
+  login: (identifier: string, password: string, countryCode?: string) => Promise<AuthUser>;
+  register: (payload: {
+    email: string;
+    full_name: string;
+    phone?: string;
+    password: string;
+    role: string;
+    terms_accepted?: boolean;
+    terms_version?: string;
+  }) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUserData: () => Promise<void>;
   toggleWishlist: (propertyId: number) => Promise<boolean>;
@@ -113,10 +121,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUserData();
   }, [refreshUserData]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (identifier: string, password: string, countryCode = "+91") => {
+    const clean = identifier.trim();
+    const payload: Record<string, string> = { password };
+    if (clean.includes("@")) {
+      payload.email = clean.toLowerCase();
+    } else {
+      payload.phone = clean;
+      payload.country_code = countryCode;
+    }
     const data = await apiFetch("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      body: JSON.stringify(payload),
     });
     localStorage.setItem("ih_access_token", data.access_token);
     localStorage.setItem("ih_refresh_token", data.refresh_token);
@@ -125,7 +141,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   };
 
-  const register = async (payload: { email: string; full_name: string; phone?: string; password: string; role: string }) => {
+  const register = async (payload: {
+    email: string;
+    full_name: string;
+    phone?: string;
+    password: string;
+    role: string;
+    terms_accepted?: boolean;
+    terms_version?: string;
+  }) => {
     const data = await apiFetch("/auth/register", {
       method: "POST",
       body: JSON.stringify({
@@ -133,6 +157,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: payload.email.trim().toLowerCase(),
         full_name: payload.full_name.trim(),
         phone: payload.phone ? payload.phone.trim() : undefined,
+        terms_accepted: payload.terms_accepted ?? true,
+        terms_version: payload.terms_version || "2026.1",
       }),
     });
     localStorage.setItem("ih_access_token", data.access_token);

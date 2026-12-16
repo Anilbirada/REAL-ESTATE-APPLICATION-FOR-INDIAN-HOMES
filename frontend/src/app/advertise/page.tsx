@@ -179,6 +179,12 @@ export default function AdvertisePage() {
               <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3">
                 {busy ? "Publishing..." : "Publish Advertisement Live Now"}
               </button>
+              <p className="text-center text-xs text-slate-500">
+                By submitting an advertisement, you agree to the INDIAN HOMES PROPERTIES{" "}
+                <a href="/terms-and-conditions" target="_blank" className="font-semibold underline text-blue-600">
+                  Terms and Conditions
+                </a>.
+              </p>
             </form>
 
             {/* Live Ad Preview */}

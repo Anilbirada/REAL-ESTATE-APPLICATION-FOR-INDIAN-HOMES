@@ -3,24 +3,25 @@ import Link from "next/link";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { SiteConfigProvider } from "@/context/SiteConfigContext";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
   title: {
-    default: "INDIAN HOMES — Bengaluru Real Estate Marketplace & Property Management",
-    template: "%s | INDIAN HOMES",
+    default: "INDIAN HOMES PROPERTIES — Best Real Estate Free Property Listing in Bangalore",
+    template: "%s | INDIAN HOMES PROPERTIES",
   },
   description:
-    "Buy, sell, rent, and manage residential apartments, luxury villas, independent houses, plots, and commercial offices across all 5 regions and 74 localities of Bengaluru, Karnataka.",
+    "Best Real Estate Free Property Listing in Bangalore. Buy, sell, rent, and manage residential apartments, luxury villas, independent houses, plots, and commercial offices across all 5 regions and 74 localities of Bengaluru.",
   icons: { icon: "/favicon.svg" },
   openGraph: {
-    title: "INDIAN HOMES — Bengaluru's Premier Real Estate Ecosystem",
+    title: "INDIAN HOMES PROPERTIES — Best Real Estate Free Property Listing in Bangalore",
     description:
-      "Explore properties across North, South, East, West & Central Bengaluru with RERA insights, CRM, site visits, and digital property management.",
+      "Explore properties across North, South, East, West & Central Bengaluru with free property listing, RERA insights, CRM, site visits, and digital property management.",
     type: "website",
     locale: "en_IN",
-    siteName: "INDIAN HOMES",
+    siteName: "INDIAN HOMES PROPERTIES",
   },
 };
 
@@ -44,18 +45,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif" }}
       >
         <ThemeProvider>
-          <AuthProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-            <Footer />
-            {/* Mobile Quick Floating CTA for 1-tap Free Property Posting */}
-            <Link
-              href="/post-property"
-              className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-emerald-600/30 lg:hidden"
-            >
-              + Post Property FREE
-            </Link>
-          </AuthProvider>
+          <SiteConfigProvider>
+            <AuthProvider>
+              <Navbar />
+              <main className="flex-1">{children}</main>
+              <Footer />
+              {/* Mobile Quick Floating CTA for 1-tap Free Property Posting */}
+              <Link
+                href="/post-property"
+                className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-emerald-600/30 lg:hidden"
+              >
+                + Post Property FREE
+              </Link>
+            </AuthProvider>
+          </SiteConfigProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -3,10 +3,11 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette,
+  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette, Settings,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
+import SiteSettingsTab from "@/components/dashboard/SiteSettingsTab";
 import AdminAnalyticsTab from "@/components/dashboard/AdminAnalyticsTab";
 import CrmTab from "@/components/dashboard/CrmTab";
 import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab";
@@ -48,6 +49,7 @@ function DashboardInner() {
     ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
     ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
     ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
+    ...(isAdmin ? [{ id: "site_settings", label: "Website Settings", icon: Settings }] : []),
     { id: "theme", label: "Theme & Appearance", icon: Palette },
   ];
 
@@ -124,6 +126,7 @@ function DashboardInner() {
             {activeTab === "ads" && <AdvertisementsTab />}
             {activeTab === "locations" && <LocationManagementTab />}
             {activeTab === "users" && <AdminUsersTab />}
+            {activeTab === "site_settings" && isAdmin && <SiteSettingsTab />}
             {activeTab === "theme" && (
               <div className="card-premium p-6 space-y-5">
                 <div>

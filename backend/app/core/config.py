@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = ""
 
     GOOGLE_MAPS_API_KEY: str = ""
+    SMS_PROVIDER_URL: str = ""
+    SMS_API_KEY: str = ""
+    SMS_SENDER_ID: str = "INDHOM"
 
     @property
     def cors_origins_list(self) -> List[str]:

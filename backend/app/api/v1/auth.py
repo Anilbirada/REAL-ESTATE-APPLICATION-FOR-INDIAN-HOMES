@@ -30,8 +30,12 @@ from app.schemas.schemas import (
     PasswordResetRequest,
     PasswordResetConfirm,
     ProfileUpdate,
+    MobileOtpSendRequest,
+    MobileOtpVerifyRequest,
+    MobilePasswordResetConfirm,
 )
 from app.services.audit import log_audit, send_notification
+from app.services.sms import is_sms_provider_configured, send_sms_otp
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -50,12 +54,20 @@ def serialize_user(user: User) -> UserOut:
         is_verified=user.is_verified,
         is_suspended=user.is_suspended,
         is_demo=user.is_demo,
+        terms_version=user.terms_version,
+        terms_accepted_at=user.terms_accepted_at,
         created_at=user.created_at,
     )
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit(20, 60))])
 def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
+    if not payload.terms_accepted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You must agree to the Terms and Conditions and Privacy Policy before registering.",
+        )
+
     role_name = payload.role.lower().strip()
     if role_name not in PUBLIC_REGISTRATION_ROLES:
         raise HTTPException(
@@ -102,6 +114,8 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         role_id=role.id,
         email_verification_token=generate_secure_token(24),
         is_verified=False,
+        terms_version=payload.terms_version or "2026.1",
+        terms_accepted_at=datetime.now(timezone.utc),
     )
     try:
         db.add(user)
@@ -163,10 +177,24 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
 
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit(30, 60))])
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
-    norm_email = normalize_email(payload.email)
-    user = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email, User.deleted_at.is_(None)))
+    raw_identifier = (payload.identifier or payload.phone or (str(payload.email) if payload.email else "")).strip()
+    if not raw_identifier:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mobile number or email is required")
+
+    user = None
+    if "@" in raw_identifier:
+        norm_email = normalize_email(raw_identifier)
+        user = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email, User.deleted_at.is_(None)))
+    else:
+        combined_phone = raw_identifier if raw_identifier.startswith("+") else f"{payload.country_code.strip()}{raw_identifier}"
+        norm_phone = normalize_phone(combined_phone) or normalize_phone(raw_identifier)
+        if not norm_phone:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid mobile number")
+        variants = phone_lookup_variants(norm_phone)
+        user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
+
     if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid mobile number/email or password")
     if user.is_suspended or not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account is suspended or inactive")
 
@@ -406,3 +434,159 @@ def verify_mobile_otp(phone: str, otp_code: str, db: Session = Depends(get_db)):
     rec.is_verified = True
     db.commit()
     return {"verified": True, "phone": cleaned}
+
+
+def _resolve_phone_input(phone: str, country_code: str = "+91") -> str:
+    raw = (phone or "").strip()
+    combined = raw if raw.startswith("+") else f"{country_code.strip()}{raw}"
+    norm = normalize_phone(combined) or normalize_phone(raw)
+    if not norm or len(norm) < 10:
+        raise HTTPException(status_code=400, detail="Please enter a valid mobile number")
+    return norm
+
+
+@router.post("/forgot-password/otp/send", dependencies=[Depends(rate_limit(8, 60))])
+def send_forgot_password_otp(payload: MobileOtpSendRequest, db: Session = Depends(get_db)):
+    import secrets as py_secrets
+    from app.models.marketplace import PhoneOTP
+
+    norm_phone = _resolve_phone_input(payload.phone, payload.country_code)
+    variants = phone_lookup_variants(norm_phone)
+    user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
+
+    # Enforce 60-second resend cooldown
+    recent = db.scalar(
+        select(PhoneOTP)
+        .where(PhoneOTP.phone == norm_phone, PhoneOTP.purpose == "password_reset")
+        .order_by(PhoneOTP.created_at.desc())
+    )
+    if recent and recent.created_at:
+        created = recent.created_at if recent.created_at.tzinfo else recent.created_at.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - created).total_seconds()
+        if elapsed < 60:
+            wait_sec = int(60 - elapsed)
+            raise HTTPException(status_code=429, detail=f"Please wait {wait_sec}s before requesting another OTP.")
+
+    sms_configured = is_sms_provider_configured()
+    if settings.APP_ENV == "production" and not sms_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="SMS OTP provider is not configured in production. Please configure SMS_PROVIDER_URL or contact support.",
+        )
+
+    if not user:
+        # Privacy-conscious response without exposing account existence
+        return {
+            "sent": True,
+            "phone": norm_phone,
+            "sms_configured": sms_configured,
+            "cooldown_seconds": 60,
+            "message": "If this mobile number is registered, an OTP has been dispatched.",
+        }
+
+    code = f"{100000 + py_secrets.randbelow(900000)}"
+    otp_rec = PhoneOTP(
+        phone=norm_phone,
+        otp_code=code,
+        purpose="password_reset",
+        attempts_count=0,
+        is_verified=False,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+    )
+    db.add(otp_rec)
+    db.commit()
+
+    delivered, mode = send_sms_otp(norm_phone, code, purpose="password_reset")
+    resp = {
+        "sent": True,
+        "phone": norm_phone,
+        "sms_configured": sms_configured,
+        "delivery_mode": mode if sms_configured else "development_preview",
+        "cooldown_seconds": 60,
+        "message": "OTP sent to your registered mobile number (valid for 10 minutes)."
+        if delivered
+        else "OTP generated (SMS gateway not configured in this environment).",
+    }
+    if not sms_configured and settings.APP_ENV != "production":
+        resp["dev_otp_preview"] = code
+    return resp
+
+
+@router.post("/forgot-password/otp/verify", dependencies=[Depends(rate_limit(15, 60))])
+def verify_forgot_password_otp(payload: MobileOtpVerifyRequest, db: Session = Depends(get_db)):
+    from app.models.marketplace import PhoneOTP
+
+    norm_phone = _resolve_phone_input(payload.phone, payload.country_code)
+    rec = db.scalar(
+        select(PhoneOTP)
+        .where(
+            PhoneOTP.phone == norm_phone,
+            PhoneOTP.purpose == "password_reset",
+            PhoneOTP.is_verified.is_(False),
+        )
+        .order_by(PhoneOTP.created_at.desc())
+    )
+    if not rec:
+        raise HTTPException(status_code=400, detail="No active OTP found. Please request a new OTP.")
+
+    exp = rec.expires_at if rec.expires_at.tzinfo else rec.expires_at.replace(tzinfo=timezone.utc)
+    if exp < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="OTP has expired. Please request a new OTP.")
+
+    if rec.attempts_count >= 5:
+        raise HTTPException(status_code=429, detail="Maximum OTP attempts exceeded. Please request a new OTP.")
+
+    if rec.otp_code != payload.otp_code.strip():
+        rec.attempts_count += 1
+        db.commit()
+        remaining = max(0, 5 - rec.attempts_count)
+        raise HTTPException(status_code=400, detail=f"Invalid OTP code. {remaining} attempt(s) remaining.")
+
+    rec.is_verified = True
+    variants = phone_lookup_variants(norm_phone)
+    user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
+    if not user:
+        db.commit()
+        raise HTTPException(status_code=400, detail="Account unavailable for password reset.")
+
+    reset_token = jwt.encode(
+        {
+            "sub": str(user.id),
+            "purpose": "mobile_password_reset",
+            "otp_id": rec.id,
+            "exp": int((datetime.now(timezone.utc) + timedelta(minutes=10)).timestamp()),
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+    db.commit()
+    return {"verified": True, "reset_token": reset_token}
+
+
+@router.post("/forgot-password/reset")
+def reset_password_via_mobile_otp(payload: MobilePasswordResetConfirm, db: Session = Depends(get_db)):
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=400, detail="Passwords do not match.")
+    try:
+        decoded = decode_token(payload.reset_token)
+        if decoded.get("purpose") != "mobile_password_reset":
+            raise HTTPException(status_code=400, detail="Invalid reset token.")
+        user_id = int(decoded["sub"])
+    except (jwt.PyJWTError, ValueError, KeyError):
+        raise HTTPException(status_code=400, detail="Invalid or expired password reset session.")
+
+    user = db.get(User, user_id)
+    if not user or user.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    user.password_hash = hash_password(payload.new_password)
+    # Invalidate all existing refresh sessions for security
+    active_sessions = db.scalars(
+        select(UserSession).where(UserSession.user_id == user.id, UserSession.is_revoked.is_(False))
+    ).all()
+    for sess in active_sessions:
+        sess.is_revoked = True
+
+    log_audit(db, user_id=user.id, action="user.password_reset_mobile_otp", entity_type="user", entity_id=user.id)
+    db.commit()
+    return {"message": "Password updated successfully. You can now sign in with your mobile number and new password."}

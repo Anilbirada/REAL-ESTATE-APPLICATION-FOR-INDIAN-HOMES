@@ -354,3 +354,58 @@ def list_property_reports(
         }
         for r in rows
     ]
+
+
+DEFAULT_SITE_CONFIG: dict[str, str] = {
+    "brand_name": "INDIAN HOMES PROPERTIES",
+    "hero_headline": "Best Real Estate Free Property Listing in Bangalore",
+    "hero_subheadline": "Discover residential apartments, luxury villas, independent houses, plots, and commercial properties across all 5 regions and 74 localities of Bengaluru.",
+    "hero_banner_url": "/hero/slide-1-bengaluru-metro.webp",
+    "company_name": "INDIAN HOMES PROPERTIES",
+    "office_address": "Awaiting official company office address confirmation (Bengaluru, Karnataka)",
+    "contact_phone": "Awaiting official phone confirmation",
+    "whatsapp_number": "",
+    "contact_email": "Awaiting official email confirmation",
+    "business_hours": "Mon – Sun, 9:00 AM – 9:00 PM IST",
+    "maps_embed_url": "",
+    "social_facebook": "",
+    "social_instagram": "",
+    "social_youtube": "",
+    "social_linkedin": "",
+    "terms_version": "2026.1",
+    "terms_custom_note": "",
+    "footer_note": "Listings marked DEMO are illustrative demonstration records, not verified live market listings.",
+}
+
+
+@router.get("/site-config", tags=["Site Configuration"])
+def get_public_site_config(db: Session = Depends(get_db)):
+    rows = db.scalars(select(SystemSetting).where(SystemSetting.category == "site_config")).all()
+    cfg = dict(DEFAULT_SITE_CONFIG)
+    for row in rows:
+        if row.key in cfg:
+            cfg[row.key] = row.value
+    return cfg
+
+
+@router.put("/site-config", tags=["Site Configuration"])
+def update_public_site_config(
+    updates: dict[str, str],
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    saved: dict[str, str] = {}
+    for k, v in updates.items():
+        if k not in DEFAULT_SITE_CONFIG:
+            continue
+        clean_val = str(v).strip()
+        existing = db.scalar(select(SystemSetting).where(SystemSetting.key == k))
+        if existing:
+            existing.value = clean_val
+            existing.category = "site_config"
+        else:
+            db.add(SystemSetting(key=k, value=clean_val, category="site_config"))
+        saved[k] = clean_val
+    log_audit(db, user_id=current_user.id, action="admin.site_config_update", entity_type="system_setting", details=",".join(saved.keys()))
+    db.commit()
+    return get_public_site_config(db)
