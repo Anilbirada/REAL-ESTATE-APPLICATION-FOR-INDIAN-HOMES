@@ -262,11 +262,22 @@ export default function PropertyDetailPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => (user ? toggleWishlist(prop.id) : router.push("/login"))}
-                className={`btn-outline-light !py-2 text-xs ${isWishlisted ? "!border-rose-300 !bg-rose-50 !text-rose-600" : ""}`}
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    if (typeof window !== "undefined") {
+                      sessionStorage.setItem("ih_pending_wishlist_id", String(prop.id));
+                    }
+                    router.push("/login");
+                    return;
+                  }
+                  toggleWishlist(prop.id);
+                }}
+                aria-pressed={isWishlisted}
+                className={`btn-outline-light !py-2 text-xs ${isWishlisted ? "!border-rose-400 !bg-rose-500 !text-white" : ""}`}
               >
                 <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
-                {isWishlisted ? "Wishlisted" : "Wishlist"}
+                {isWishlisted ? "Saved in Wishlist" : "Save to Wishlist"}
               </button>
               <button
                 onClick={() => (user ? toggleCompare(prop.id) : router.push("/login"))}

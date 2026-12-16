@@ -50,15 +50,32 @@ export default function PropertyCard({
   const router = useRouter();
   const [imgSrc, setImgSrc] = useState(resolveImageUrl(property.primary_image));
   const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState("");
 
   const isWishlisted = wishlistIds.includes(property.id);
   const isCompared = compareIds.includes(property.id);
 
   const handleWishlist = async (e: React.MouseEvent) => {
     e.preventDefault();
-    if (!user) { router.push("/login"); return; }
+    e.stopPropagation();
+    if (!user) {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ih_pending_wishlist_id", String(property.id));
+      }
+      router.push("/login");
+      return;
+    }
     setBusy(true);
-    try { await toggleWishlist(property.id); } finally { setBusy(false); }
+    try {
+      const saved = await toggleWishlist(property.id);
+      setToast(saved ? "Saved to Wishlist" : "Removed from Wishlist");
+      setTimeout(() => setToast(""), 2000);
+    } catch (err: any) {
+      setToast(err?.message || "Could not update wishlist");
+      setTimeout(() => setToast(""), 2500);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleCompare = async (e: React.MouseEvent) => {
@@ -137,17 +154,21 @@ export default function PropertyCard({
         {/* Action buttons */}
         <div className="absolute right-3 top-3 flex gap-1.5">
           <button
+            type="button"
             onClick={handleWishlist}
             disabled={busy}
-            title="Save to Wishlist"
-            aria-label="Save to Wishlist"
+            title={isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"}
+            aria-label={isWishlisted ? "Remove from Wishlist" : "Save to Wishlist"}
+            aria-pressed={isWishlisted}
+            data-testid={`wishlist-btn-${property.id}`}
             className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition ${
-              isWishlisted ? "bg-rose-500 text-white" : "bg-white/95 text-slate-800 hover:bg-rose-50 hover:text-rose-600"
+              isWishlisted ? "bg-rose-500 text-white scale-105" : "bg-white/95 text-slate-800 hover:bg-rose-50 hover:text-rose-600"
             }`}
           >
             <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
           </button>
           <button
+            type="button"
             onClick={handleCompare}
             disabled={busy}
             title="Compare Property"
@@ -159,6 +180,12 @@ export default function PropertyCard({
             <GitCompareArrows className="h-4 w-4" />
           </button>
         </div>
+
+        {toast && (
+          <div className="absolute right-3 top-13 mt-1 rounded-lg bg-slate-900/90 px-2.5 py-1 text-[11px] font-bold text-white shadow-lg">
+            {toast}
+          </div>
+        )}
 
         {/* Price Overlay */}
         <div

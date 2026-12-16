@@ -5,6 +5,7 @@ import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request, status
 from sqlalchemy import select, func, or_, and_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -282,6 +283,9 @@ def _query_properties(
     if property_group == "commercial":
         stmt = stmt.where(Property.category == "commercial")
     elif property_group == "residential":
+        stmt = stmt.where(Property.category.in_(RESIDENTIAL_CATEGORIES))
+    elif not category and listing_type in {"buy", "rent"}:
+        # Keep BUY and RENT views strictly residential unless commercial is explicitly requested
         stmt = stmt.where(Property.category.in_(RESIDENTIAL_CATEGORIES))
 
     if category:
@@ -876,12 +880,54 @@ def update_property(
     role_name = current_user.role.name if current_user.role else ""
     if "is_featured" in updates and role_name not in STAFF_ROLES:
         updates.pop("is_featured")
+    if "status" in updates and role_name not in STAFF_ROLES:
+        # Owners may only transition to sold/rented/published via edit
+        if updates["status"] not in {"published", "sold", "rented", "draft"}:
+            updates.pop("status")
+
+    amenity_names = updates.pop("amenity_names", None)
+
+    # Validate Bengaluru region/locality pairing if location is updated
+    new_region_id = updates.get("region_id", prop.region_id)
+    new_location_id = updates.get("location_id", prop.location_id)
+    if "region_id" in updates or "location_id" in updates:
+        if new_region_id and new_location_id:
+            reg = db.get(Region, new_region_id)
+            loc = db.get(Location, new_location_id)
+            if not reg or not loc or loc.region_id != reg.id:
+                raise HTTPException(status_code=400, detail="Selected locality does not belong to the selected Bengaluru region")
+            prop.region_id = reg.id
+            prop.region_name = reg.name
+            prop.location_id = loc.id
+            prop.locality = loc.locality
+            if not updates.get("pincode"):
+                prop.pincode = loc.pincode
+            updates.pop("region_id", None)
+            updates.pop("location_id", None)
+
     for k, v in updates.items():
         setattr(prop, k, v)
-    if "price_inr" in updates:
+
+    if any(k in updates for k in ("price_inr", "listing_type", "built_up_area_sqft")):
         prop.price_display = format_inr(float(prop.price_inr), prop.listing_type)
-        if prop.built_up_area_sqft > 0:
+        if prop.built_up_area_sqft and prop.built_up_area_sqft > 0:
             prop.price_per_sqft = round(float(prop.price_inr) / prop.built_up_area_sqft, 2)
+
+    if amenity_names is not None:
+        existing_links = db.scalars(select(PropertyAmenity).where(PropertyAmenity.property_id == prop.id)).all()
+        for link in existing_links:
+            db.delete(link)
+        db.flush()
+        for name in amenity_names:
+            clean = name.strip()
+            if not clean:
+                continue
+            am = db.scalar(select(Amenity).where(func.lower(Amenity.name) == clean.lower()))
+            if not am:
+                am = Amenity(name=clean, category="general")
+                db.add(am)
+                db.flush()
+            db.add(PropertyAmenity(property_id=prop.id, amenity_id=am.id))
 
     log_audit(db, user_id=current_user.id, action="property.update", entity_type="property", entity_id=prop.id)
     db.commit()
@@ -1019,6 +1065,34 @@ async def upload_property_image(
     return {"id": img.id, "image_url": img.image_url, "caption": img.caption, "is_primary": img.is_primary}
 
 
+@router.delete("/properties/{property_id}/images/{image_id}")
+def delete_property_image(
+    property_id: int,
+    image_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    prop = db.scalar(select(Property).where(Property.id == property_id, Property.deleted_at.is_(None)))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    _assert_can_manage_property(current_user, prop, db)
+
+    img = db.scalar(select(PropertyImage).where(PropertyImage.id == image_id, PropertyImage.property_id == property_id))
+    if not img:
+        raise HTTPException(status_code=404, detail="Image not found")
+    was_primary = img.is_primary
+    db.delete(img)
+    db.flush()
+    if was_primary:
+        next_img = db.scalar(
+            select(PropertyImage).where(PropertyImage.property_id == property_id).order_by(PropertyImage.sort_order.asc())
+        )
+        if next_img:
+            next_img.is_primary = True
+    db.commit()
+    return {"deleted": True, "image_id": image_id}
+
+
 # --- Wishlist ---
 @router.get("/wishlist")
 def get_wishlist(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1035,10 +1109,22 @@ def toggle_wishlist(property_id: int, current_user: User = Depends(get_current_u
     if existing:
         db.delete(existing)
         db.commit()
-        return {"wishlisted": False, "property_id": property_id}
-    db.add(Wishlist(user_id=current_user.id, property_id=property_id))
-    db.commit()
-    return {"wishlisted": True, "property_id": property_id}
+        return {"wishlisted": False, "property_id": property_id, "message": "Removed from wishlist"}
+    try:
+        db.add(Wishlist(user_id=current_user.id, property_id=property_id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+    return {"wishlisted": True, "property_id": property_id, "message": "Added to wishlist"}
+
+
+@router.delete("/wishlist/{property_id}")
+def remove_from_wishlist(property_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    existing = db.scalar(select(Wishlist).where(Wishlist.user_id == current_user.id, Wishlist.property_id == property_id))
+    if existing:
+        db.delete(existing)
+        db.commit()
+    return {"wishlisted": False, "property_id": property_id, "message": "Removed from wishlist"}
 
 
 # --- Property Comparison ---

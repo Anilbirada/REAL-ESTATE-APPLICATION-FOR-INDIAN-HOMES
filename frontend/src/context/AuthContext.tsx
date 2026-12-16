@@ -66,7 +66,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (notifs.status === "fulfilled" && notifs.value) {
         setUnreadNotifications(notifs.value.unread_count || 0);
       }
+      // Complete any pending wishlist action initiated before login
+      const pendingWl = typeof window !== "undefined" ? sessionStorage.getItem("ih_pending_wishlist_id") : null;
+      if (pendingWl) {
+        sessionStorage.removeItem("ih_pending_wishlist_id");
+        const propId = Number(pendingWl);
+        if (propId > 0) {
+          try {
+            const res = await apiFetch(`/wishlist/${propId}`, { method: "POST", auth: true });
+            if (res?.wishlisted) {
+              setWishlistIds((prev) => Array.from(new Set([...prev, propId])));
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
     } catch {
+      // Attempt silent refresh before clearing session
+      const refreshTok = typeof window !== "undefined" ? localStorage.getItem("ih_refresh_token") : null;
+      if (refreshTok) {
+        try {
+          const refreshed = await apiFetch("/auth/refresh", {
+            method: "POST",
+            body: JSON.stringify({ refresh_token: refreshTok }),
+          });
+          localStorage.setItem("ih_access_token", refreshed.access_token);
+          localStorage.setItem("ih_refresh_token", refreshed.refresh_token);
+          setUser(refreshed.user);
+          const wl = await apiFetch("/wishlist", { auth: true }).catch(() => []);
+          if (Array.isArray(wl)) setWishlistIds(wl.map((p: any) => p.id));
+          return;
+        } catch {
+          // refresh failed; fall through to clear tokens
+        }
+      }
       localStorage.removeItem("ih_access_token");
       localStorage.removeItem("ih_refresh_token");
       setUser(null);
@@ -82,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     const data = await apiFetch("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
     });
     localStorage.setItem("ih_access_token", data.access_token);
     localStorage.setItem("ih_refresh_token", data.refresh_token);
@@ -94,7 +128,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (payload: { email: string; full_name: string; phone?: string; password: string; role: string }) => {
     const data = await apiFetch("/auth/register", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        email: payload.email.trim().toLowerCase(),
+        full_name: payload.full_name.trim(),
+        phone: payload.phone ? payload.phone.trim() : undefined,
+      }),
     });
     localStorage.setItem("ih_access_token", data.access_token);
     localStorage.setItem("ih_refresh_token", data.refresh_token);

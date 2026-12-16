@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, CheckCircle2, XCircle, Trash2, ExternalLink, MapPin } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import {
+  Plus, CheckCircle2, XCircle, Trash2, ExternalLink, MapPin, Pencil, X, Upload, Tag, KeyRound,
+} from "lucide-react";
+import { apiFetch, resolveImageUrl } from "@/lib/api";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -12,6 +14,11 @@ import {
 } from "@/lib/locations";
 import { useAuth } from "@/context/AuthContext";
 
+const COMMON_AMENITIES = [
+  "24x7 Security", "Power Backup", "Covered Parking", "Lift", "Swimming Pool",
+  "Gymnasium", "Clubhouse", "Children Play Area", "CCTV", "Water Supply",
+];
+
 export default function PropertyManagementTab() {
   const { user } = useAuth();
   const [items, setItems] = useState<any[]>([]);
@@ -19,6 +26,41 @@ export default function PropertyManagementTab() {
   const [regionLocalities, setRegionLocalities] = useState<BengaluruLocality[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [msg, setMsg] = useState("");
+
+  // Edit Modal state
+  const [editingProp, setEditingProp] = useState<any | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editLocalities, setEditLocalities] = useState<BengaluruLocality[]>([]);
+  const [editImages, setEditImages] = useState<any[]>([]);
+  const [newUploadFiles, setNewUploadFiles] = useState<File[]>([]);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    description: "",
+    listing_type: "buy",
+    category: "apartment",
+    price_inr: "",
+    bedrooms: "0",
+    bathrooms: "0",
+    balconies: "0",
+    built_up_area_sqft: "",
+    carpet_area_sqft: "",
+    furnishing_status: "semi_furnished",
+    possession_status: "ready_to_move",
+    floor_number: "",
+    total_floors: "",
+    parking_count: "1",
+    region_id: "",
+    location_id: "",
+    locality: "",
+    pincode: "",
+    address: "",
+    latitude: "",
+    longitude: "",
+    video_url: "",
+    amenities: [] as string[],
+  });
+
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -53,7 +95,6 @@ export default function PropertyManagementTab() {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
   }, []);
 
-  // Dynamically load localities whenever Region changes
   useEffect(() => {
     if (!form.region_id) {
       setRegionLocalities([]);
@@ -63,6 +104,16 @@ export default function PropertyManagementTab() {
       .then(setRegionLocalities)
       .catch(() => setRegionLocalities([]));
   }, [form.region_id]);
+
+  useEffect(() => {
+    if (!editForm.region_id) {
+      setEditLocalities([]);
+      return;
+    }
+    fetchBengaluruLocalities({ region_id: editForm.region_id })
+      .then(setEditLocalities)
+      .catch(() => setEditLocalities([]));
+  }, [editForm.region_id]);
 
   const handleRegionChange = (regionId: string) => {
     setForm((f) => ({
@@ -128,6 +179,128 @@ export default function PropertyManagementTab() {
     }
   };
 
+  const openEditModal = async (summary: any) => {
+    setMsg("");
+    setEditLoading(true);
+    setNewUploadFiles([]);
+    setEditingProp(summary);
+    try {
+      const full = await apiFetch(`/properties/${summary.slug}`, { auth: true });
+      setEditingProp(full);
+      setEditImages(full.images || []);
+      setEditForm({
+        title: full.title || "",
+        description: full.description || "",
+        listing_type: full.listing_type || "buy",
+        category: full.category || "apartment",
+        price_inr: String(full.price_inr || ""),
+        bedrooms: String(full.bedrooms ?? 0),
+        bathrooms: String(full.bathrooms ?? 0),
+        balconies: String(full.balconies ?? 0),
+        built_up_area_sqft: String(full.built_up_area_sqft || ""),
+        carpet_area_sqft: full.carpet_area_sqft ? String(full.carpet_area_sqft) : "",
+        furnishing_status: full.furnishing_status || "semi_furnished",
+        possession_status: full.possession_status || "ready_to_move",
+        floor_number: full.floor_number != null ? String(full.floor_number) : "",
+        total_floors: full.total_floors != null ? String(full.total_floors) : "",
+        parking_count: String(full.parking_count ?? 1),
+        region_id: full.region_id ? String(full.region_id) : "",
+        location_id: full.location_id ? String(full.location_id) : "",
+        locality: full.locality || "",
+        pincode: full.pincode || "",
+        address: full.address || "",
+        latitude: full.latitude != null ? String(full.latitude) : "",
+        longitude: full.longitude != null ? String(full.longitude) : "",
+        video_url: full.video_url || "",
+        amenities: Array.isArray(full.amenities) ? full.amenities : [],
+      });
+    } catch (err: any) {
+      setMsg(`Error loading property details: ${err.message}`);
+      setEditingProp(null);
+    } finally {
+      setEditLoading(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProp) return;
+    setEditSaving(true);
+    setMsg("");
+    try {
+      const payload: any = {
+        title: editForm.title.trim(),
+        description: editForm.description.trim(),
+        listing_type: editForm.listing_type,
+        category: editForm.category,
+        price_inr: Number(editForm.price_inr),
+        bedrooms: Number(editForm.bedrooms || 0),
+        bathrooms: Number(editForm.bathrooms || 0),
+        balconies: Number(editForm.balconies || 0),
+        built_up_area_sqft: Number(editForm.built_up_area_sqft),
+        furnishing_status: editForm.furnishing_status,
+        possession_status: editForm.possession_status,
+        parking_count: Number(editForm.parking_count || 0),
+        pincode: editForm.pincode.trim(),
+        address: editForm.address.trim(),
+        video_url: editForm.video_url.trim() || null,
+        amenity_names: editForm.amenities,
+      };
+      if (editForm.carpet_area_sqft) payload.carpet_area_sqft = Number(editForm.carpet_area_sqft);
+      if (editForm.floor_number !== "") payload.floor_number = Number(editForm.floor_number);
+      if (editForm.total_floors !== "") payload.total_floors = Number(editForm.total_floors);
+      if (editForm.region_id) payload.region_id = Number(editForm.region_id);
+      if (editForm.location_id) payload.location_id = Number(editForm.location_id);
+      if (editForm.latitude !== "") payload.latitude = Number(editForm.latitude);
+      if (editForm.longitude !== "") payload.longitude = Number(editForm.longitude);
+
+      await apiFetch(`/properties/${editingProp.id}`, {
+        method: "PUT",
+        auth: true,
+        body: JSON.stringify(payload),
+      });
+
+      // Upload any newly selected photos
+      for (const file of newUploadFiles) {
+        const fd = new FormData();
+        fd.append("file", file);
+        await apiFetch(`/properties/${editingProp.id}/images`, {
+          method: "POST",
+          auth: true,
+          body: fd,
+        });
+      }
+
+      setEditingProp(null);
+      setNewUploadFiles([]);
+      setMsg("Property updated successfully! Changes are now live on the website.");
+      await load();
+    } catch (err: any) {
+      setMsg(`Error: ${err.message}`);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDeleteImage = async (imageId: number) => {
+    if (!editingProp) return;
+    try {
+      await apiFetch(`/properties/${editingProp.id}/images/${imageId}`, { method: "DELETE", auth: true });
+      setEditImages((prev) => prev.filter((img) => img.id !== imageId));
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const toggleEditAmenity = (name: string) => {
+    setEditForm((f) => ({
+      ...f,
+      amenities: f.amenities.includes(name)
+        ? f.amenities.filter((a) => a !== name)
+        : [...f.amenities, name],
+    }));
+  };
+
   const moderate = async (id: number, action: string) => {
     try {
       await apiFetch(`/properties/${id}/moderate`, {
@@ -141,9 +314,24 @@ export default function PropertyManagementTab() {
     }
   };
 
+  const updateOwnerStatus = async (id: number, action: "mark_sold" | "mark_rented" | "renew") => {
+    try {
+      await apiFetch(`/properties/${id}/owner-status`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ action }),
+      });
+      setMsg(`Property status updated (${action.replace("_", " ")}).`);
+      await load();
+    } catch (err: any) {
+      setMsg(`Error: ${err.message}`);
+    }
+  };
+
   const remove = async (id: number) => {
     if (!confirm("Archive this property listing?")) return;
     await apiFetch(`/properties/${id}`, { method: "DELETE", auth: true });
+    setMsg("Property archived.");
     await load();
   };
 
@@ -151,12 +339,17 @@ export default function PropertyManagementTab() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Bengaluru Property Listings</h2>
-          <p className="text-xs text-slate-500">All listings enforce Karnataka → Bengaluru → Region → Locality validation.</p>
+          <h2 className="text-xl font-bold text-slate-900">My Properties &amp; Listings</h2>
+          <p className="text-xs text-slate-500">Edit details, update prices or photos, mark as Sold/Rented, or post a new Bengaluru listing.</p>
         </div>
-        <button onClick={() => setShowCreate((s) => !s)} className="btn-gradient-primary">
-          <Plus className="h-4 w-4" /> Post Bengaluru Property
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/post-property" className="btn-gradient-emerald text-xs">
+            <Plus className="h-4 w-4" /> Free Quick Post
+          </Link>
+          <button onClick={() => setShowCreate((s) => !s)} className="btn-gradient-primary text-xs">
+            <Plus className="h-4 w-4" /> Inline Create
+          </button>
+        </div>
       </div>
 
       {msg && (
@@ -217,14 +410,6 @@ export default function PropertyManagementTab() {
               <label className="text-xs font-semibold text-slate-600">6. Complete Property Address *</label>
               <input required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Flat/Plot No., Street, Landmark, Bengaluru" className="input-premium mt-1" />
             </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-600">7. Latitude</label>
-              <input value={form.latitude} onChange={(e) => setForm({ ...form, latitude: e.target.value })} placeholder="12.9698" className="input-premium mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-600">Longitude</label>
-              <input value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} placeholder="77.7500" className="input-premium mt-1" />
-            </div>
           </div>
 
           <div className="border-t border-slate-100 pt-4 text-sm font-bold text-slate-900">Step 2: Property Details</div>
@@ -246,7 +431,7 @@ export default function PropertyManagementTab() {
             <input type="number" placeholder="Bedrooms" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="input-premium" />
             <input type="number" placeholder="Bathrooms" value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="input-premium" />
             <input placeholder="Primary Image URL" value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} className="input-premium" />
-            <textarea required rows={3} placeholder="Detailed property description (min 20 chars)..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="input-premium sm:col-span-3" />
+            <textarea required rows={3} placeholder="Detailed property description..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="input-premium sm:col-span-3" />
           </div>
 
           <div className="flex justify-end gap-2">
@@ -256,56 +441,320 @@ export default function PropertyManagementTab() {
         </form>
       )}
 
+      {/* Property List Table */}
       <div className="card-premium overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-xs">
-          <thead className="border-b border-slate-100 bg-slate-50 text-slate-600 uppercase">
-            <tr>
-              <th className="p-3.5">Property</th>
-              <th className="p-3.5">Region &amp; Locality</th>
-              <th className="p-3.5">Price</th>
-              <th className="p-3.5">Status</th>
-              <th className="p-3.5">Views / Enq</th>
-              <th className="p-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.map((p) => (
-              <tr key={p.id} className="hover:bg-slate-50/70">
-                <td className="p-3.5 font-bold text-slate-900">
-                  <Link href={`/property/${p.slug}`} className="inline-flex items-center gap-1 hover:text-blue-600">
-                    {p.title} <ExternalLink className="h-3 w-3" />
-                  </Link>
-                  <p className="font-mono text-[10px] font-normal text-slate-500">{p.property_code} {p.is_demo ? "• DEMO" : "• LIVE"}</p>
-                </td>
-                <td className="p-3.5 text-slate-700">
-                  <span className="font-semibold">{p.locality}</span>
-                  <p className="text-[11px] text-slate-500">{p.region_name || "Bengaluru"}</p>
-                </td>
-                <td className="p-3.5 font-bold text-blue-700">{p.price_display}</td>
-                <td className="p-3.5">
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold capitalize text-blue-700">{p.status}</span>
-                </td>
-                <td className="p-3.5 text-slate-600">{p.views_count} / {p.enquiries_count}</td>
-                <td className="p-3.5 text-right space-x-1.5">
-                  {isStaff && p.status !== "published" && (
-                    <button onClick={() => moderate(p.id, "approve")} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 font-semibold text-emerald-700 hover:bg-emerald-100">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                    </button>
-                  )}
-                  {isStaff && p.status === "published" && (
-                    <button onClick={() => moderate(p.id, "reject")} className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-700 hover:bg-amber-100">
-                      <XCircle className="h-3.5 w-3.5" /> Reject
-                    </button>
-                  )}
-                  <button onClick={() => remove(p.id)} className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 font-semibold text-rose-600 hover:bg-rose-100">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </td>
+        {items.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            You haven&apos;t posted any properties yet. Click <strong>Free Quick Post</strong> above to publish your first listing!
+          </div>
+        ) : (
+          <table className="w-full min-w-[820px] text-left text-xs">
+            <thead className="border-b border-slate-100 bg-slate-50 text-slate-600 uppercase">
+              <tr>
+                <th className="p-3.5">Property</th>
+                <th className="p-3.5">Region &amp; Locality</th>
+                <th className="p-3.5">Price &amp; Type</th>
+                <th className="p-3.5">Status</th>
+                <th className="p-3.5">Views / Enq</th>
+                <th className="p-3.5 text-right">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50/70">
+                  <td className="p-3.5">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={resolveImageUrl(p.primary_image)}
+                        alt={p.title}
+                        className="h-12 w-16 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                      <div>
+                        <Link href={`/property/${p.slug}`} className="inline-flex items-center gap-1 font-bold text-slate-900 hover:text-blue-600">
+                          {p.title} <ExternalLink className="h-3 w-3" />
+                        </Link>
+                        <p className="font-mono text-[10px] text-slate-500">
+                          {p.property_code} {p.is_demo ? "• DEMO" : "• LIVE"} • {p.created_at ? new Date(p.created_at).toLocaleDateString("en-IN") : ""}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="p-3.5 text-slate-700">
+                    <span className="font-semibold">{p.locality}</span>
+                    <p className="text-[11px] text-slate-500">{p.region_name || "Bengaluru"}</p>
+                  </td>
+                  <td className="p-3.5">
+                    <p className="font-bold text-blue-700">{p.price_display}</p>
+                    <p className="text-[11px] capitalize text-slate-500">{p.listing_type} • {p.category?.replace("_", " ")}</p>
+                  </td>
+                  <td className="p-3.5">
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold capitalize text-blue-700">{p.status}</span>
+                  </td>
+                  <td className="p-3.5 text-slate-600">{p.views_count || 0} / {p.enquiries_count || 0}</td>
+                  <td className="p-3.5 text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        data-testid={`edit-property-${p.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      {p.listing_type === "buy" && p.status !== "sold" && (
+                        <button
+                          type="button"
+                          onClick={() => updateOwnerStatus(p.id, "mark_sold")}
+                          className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-700 hover:bg-amber-100"
+                        >
+                          <Tag className="h-3 w-3" /> Sold
+                        </button>
+                      )}
+                      {p.listing_type === "rent" && p.status !== "rented" && (
+                        <button
+                          type="button"
+                          onClick={() => updateOwnerStatus(p.id, "mark_rented")}
+                          className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-2 py-1 font-semibold text-purple-700 hover:bg-purple-100"
+                        >
+                          <KeyRound className="h-3 w-3" /> Rented
+                        </button>
+                      )}
+                      {isStaff && p.status !== "published" && (
+                        <button onClick={() => moderate(p.id, "approve")} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 font-semibold text-emerald-700 hover:bg-emerald-100">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                        </button>
+                      )}
+                      {isStaff && p.status === "published" && (
+                        <button onClick={() => moderate(p.id, "reject")} className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-700 hover:bg-amber-100">
+                          <XCircle className="h-3.5 w-3.5" /> Reject
+                        </button>
+                      )}
+                      <button onClick={() => remove(p.id)} title="Archive Property" className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 font-semibold text-rose-600 hover:bg-rose-100">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
+
+      {/* EDIT PROPERTY MODAL */}
+      {editingProp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="card-premium relative max-h-[90vh] w-full max-w-3xl overflow-y-auto p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "var(--color-border)" }}>
+              <div>
+                <h3 className="text-lg font-extrabold">Edit Property — {editingProp.property_code}</h3>
+                <p className="text-xs text-slate-500">Updates are saved directly to the database while preserving your Property ID &amp; enquiries.</p>
+              </div>
+              <button type="button" onClick={() => setEditingProp(null)} className="rounded-lg p-1.5 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {editLoading ? (
+              <p className="py-12 text-center text-sm text-slate-500">Loading property details...</p>
+            ) : (
+              <form onSubmit={handleSaveEdit} className="mt-4 space-y-5">
+                {/* Basic Details */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold">Property Title *</label>
+                    <input required value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Transaction Type</label>
+                    <select value={editForm.listing_type} onChange={(e) => setEditForm({ ...editForm, listing_type: e.target.value })} className="input-premium mt-1">
+                      <option value="buy">For Sale (Buy)</option>
+                      <option value="rent">For Rent</option>
+                      <option value="pg">PG / Co-Living</option>
+                      <option value="flatmate">Flatmate</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Property Category</label>
+                    <select value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} className="input-premium mt-1">
+                      <option value="apartment">Apartment / Flat</option>
+                      <option value="villa">Villa</option>
+                      <option value="independent_house">Independent House</option>
+                      <option value="plot">Residential Plot</option>
+                      <option value="commercial">Commercial</option>
+                      <option value="pg">PG / Co-Living</option>
+                      <option value="flatmate">Flatmate</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Price (₹ INR) *</label>
+                    <input required type="number" min="1" value={editForm.price_inr} onChange={(e) => setEditForm({ ...editForm, price_inr: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Furnishing Status</label>
+                    <select value={editForm.furnishing_status} onChange={(e) => setEditForm({ ...editForm, furnishing_status: e.target.value })} className="input-premium mt-1">
+                      <option value="unfurnished">Unfurnished</option>
+                      <option value="semi_furnished">Semi-Furnished</option>
+                      <option value="fully_furnished">Fully Furnished</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold">Description *</label>
+                    <textarea required rows={3} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                </div>
+
+                {/* Specifications */}
+                <div className="grid gap-3 sm:grid-cols-4 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                  <div>
+                    <label className="text-xs font-bold">Bedrooms</label>
+                    <input type="number" min="0" value={editForm.bedrooms} onChange={(e) => setEditForm({ ...editForm, bedrooms: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Bathrooms</label>
+                    <input type="number" min="0" value={editForm.bathrooms} onChange={(e) => setEditForm({ ...editForm, bathrooms: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Balconies</label>
+                    <input type="number" min="0" value={editForm.balconies} onChange={(e) => setEditForm({ ...editForm, balconies: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Parking</label>
+                    <input type="number" min="0" value={editForm.parking_count} onChange={(e) => setEditForm({ ...editForm, parking_count: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Built-up Area (sq.ft) *</label>
+                    <input required type="number" min="1" value={editForm.built_up_area_sqft} onChange={(e) => setEditForm({ ...editForm, built_up_area_sqft: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Carpet Area (sq.ft)</label>
+                    <input type="number" min="1" value={editForm.carpet_area_sqft} onChange={(e) => setEditForm({ ...editForm, carpet_area_sqft: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Floor No.</label>
+                    <input type="number" value={editForm.floor_number} onChange={(e) => setEditForm({ ...editForm, floor_number: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Total Floors</label>
+                    <input type="number" value={editForm.total_floors} onChange={(e) => setEditForm({ ...editForm, total_floors: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                </div>
+
+                {/* Location */}
+                <div className="grid gap-3 sm:grid-cols-3 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                  <div>
+                    <label className="text-xs font-bold">Bengaluru Region</label>
+                    <select
+                      value={editForm.region_id}
+                      onChange={(e) => setEditForm({ ...editForm, region_id: e.target.value, location_id: "" })}
+                      className="input-premium mt-1"
+                    >
+                      <option value="">Select Region...</option>
+                      {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">Locality</label>
+                    <select
+                      value={editForm.location_id}
+                      onChange={(e) => {
+                        const found = editLocalities.find((l) => String(l.id) === e.target.value);
+                        setEditForm({
+                          ...editForm,
+                          location_id: e.target.value,
+                          locality: found?.locality || editForm.locality,
+                          pincode: found?.pincode || editForm.pincode,
+                        });
+                      }}
+                      className="input-premium mt-1"
+                    >
+                      <option value="">Keep Current ({editForm.locality})</option>
+                      {editLocalities.map((l) => <option key={l.id} value={l.id}>{l.locality} — {l.pincode}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold">PIN Code</label>
+                    <input value={editForm.pincode} onChange={(e) => setEditForm({ ...editForm, pincode: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="text-xs font-bold">Complete Address</label>
+                    <input value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="input-premium mt-1" />
+                  </div>
+                </div>
+
+                {/* Amenities */}
+                <div className="border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                  <label className="text-xs font-bold">Amenities</label>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {COMMON_AMENITIES.map((am) => {
+                      const active = editForm.amenities.includes(am);
+                      return (
+                        <button
+                          key={am}
+                          type="button"
+                          onClick={() => toggleEditAmenity(am)}
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                            active ? "bg-emerald-600 text-white border-emerald-600" : "border-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {am}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Media Management */}
+                <div className="border-t pt-4 space-y-3" style={{ borderColor: "var(--color-border)" }}>
+                  <label className="text-xs font-bold">Property Photos ({editImages.length})</label>
+                  {editImages.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {editImages.map((img) => (
+                        <div key={img.id} className="relative group rounded-xl overflow-hidden border">
+                          <img src={resolveImageUrl(img.image_url)} alt={img.caption || "Property"} className="h-20 w-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteImage(img.id)}
+                            title="Remove Image"
+                            className="absolute top-1 right-1 rounded-full bg-rose-600 p-1 text-white shadow hover:bg-rose-700"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold flex items-center gap-1">
+                        <Upload className="h-3.5 w-3.5" /> Add More Photos
+                      </label>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        onChange={(e) => setNewUploadFiles(Array.from(e.target.files || []))}
+                        className="input-premium mt-1 !py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold">Video URL (Optional)</label>
+                      <input value={editForm.video_url} onChange={(e) => setEditForm({ ...editForm, video_url: e.target.value })} placeholder="https://..." className="input-premium mt-1" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t pt-4" style={{ borderColor: "var(--color-border)" }}>
+                  <button type="button" onClick={() => setEditingProp(null)} className="btn-outline-light">Cancel</button>
+                  <button type="submit" disabled={editSaving} className="btn-gradient-primary">
+                    {editSaving ? "Saving Changes..." : "Save Changes"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

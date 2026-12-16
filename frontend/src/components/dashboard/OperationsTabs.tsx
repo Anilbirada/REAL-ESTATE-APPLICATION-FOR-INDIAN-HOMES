@@ -389,16 +389,44 @@ export function DocumentsTab() {
 }
 
 export function WishlistTab() {
+  const { wishlistIds } = useAuth();
   const [items, setItems] = useState<any[]>([]);
-  useEffect(() => { apiFetch("/wishlist", { auth: true }).then((r) => setItems(r || [])).catch(() => {}); }, []);
+  const [loading, setLoading] = useState(true);
+
+  const loadWishlist = () => {
+    setLoading(true);
+    apiFetch("/wishlist", { auth: true })
+      .then((r) => setItems(Array.isArray(r) ? r : []))
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadWishlist();
+  }, []);
+
+  // Keep visible cards in immediate sync when a user removes a property via the Heart button
+  const visibleItems = items.filter((p) => wishlistIds.includes(p.id));
+
   return (
     <div className="space-y-4">
-      <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900"><Heart className="h-5 w-5 text-rose-500" /> Saved Wishlist</h2>
-      {items.length === 0 ? (
-        <div className="card-premium p-8 text-center text-sm text-slate-500">You haven&apos;t saved any properties to your wishlist yet.</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+          <Heart className="h-5 w-5 text-rose-500 fill-current" /> Saved Wishlist ({visibleItems.length})
+        </h2>
+        <a href="/properties" className="btn-outline-light !py-1.5 text-xs">
+          Browse More Properties →
+        </a>
+      </div>
+      {loading ? (
+        <div className="card-premium p-8 text-center text-sm text-slate-500">Loading your saved properties...</div>
+      ) : visibleItems.length === 0 ? (
+        <div className="card-premium p-8 text-center text-sm text-slate-500">
+          You haven&apos;t saved any properties to your wishlist yet. Click the heart icon on any property card to save it here.
+        </div>
       ) : (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((p) => <PropertyCard key={p.id} property={p} />)}
+          {visibleItems.map((p) => <PropertyCard key={p.id} property={p} />)}
         </div>
       )}
     </div>

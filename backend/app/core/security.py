@@ -3,10 +3,62 @@ from typing import Any, Optional
 import secrets
 import hashlib
 import hmac
+import re
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from app.core.config import settings
+
+
+def normalize_email(email: str) -> str:
+    """Canonical lowercase, whitespace-trimmed email address."""
+    return (email or "").strip().lower()
+
+
+def normalize_phone(phone: Optional[str]) -> Optional[str]:
+    """Canonical mobile number normalization (Indian +91 standard + international E.164).
+    Treats '9876543210', '+91 9876543210', '+91-9876543210', '09876543210', and '919876543210'
+    as the exact same canonical number '+919876543210'.
+    """
+    if phone is None:
+        return None
+    raw = phone.strip()
+    if not raw:
+        return None
+    digits = re.sub(r"\D+", "", raw)
+    if not digits:
+        return None
+    # 10-digit Indian mobile number (starts with 6-9)
+    if len(digits) == 10 and digits[0] in "6789":
+        return f"+91{digits}"
+    # 11-digit Indian number with leading 0 (e.g., 09876543210)
+    if len(digits) == 11 and digits[0] == "0" and digits[1] in "6789":
+        return f"+91{digits[1:]}"
+    # 12-digit Indian number with 91 prefix (e.g., 919876543210)
+    if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
+        return f"+{digits}"
+    # Generic international or landline fallback
+    return f"+{digits}" if raw.startswith("+") else digits
+
+
+def phone_lookup_variants(phone: Optional[str]) -> set[str]:
+    """Return canonical and legacy formatted variants to match existing unnormalized DB rows."""
+    norm = normalize_phone(phone)
+    if not norm:
+        return set()
+    variants = {norm}
+    if phone:
+        variants.add(phone.strip())
+    if norm.startswith("+91") and len(norm) == 13:
+        local10 = norm[3:]
+        variants.update({
+            local10,
+            f"0{local10}",
+            f"91{local10}",
+            f"+91-{local10}",
+            f"+91 {local10}",
+        })
+    return variants
 
 ph = PasswordHasher(
     time_cost=2,

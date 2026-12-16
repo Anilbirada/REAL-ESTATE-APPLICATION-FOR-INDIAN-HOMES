@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 import jwt
 
@@ -8,6 +9,9 @@ from app.db.session import get_db
 from app.core.security import (
     hash_password,
     verify_password,
+    normalize_email,
+    normalize_phone,
+    phone_lookup_variants,
     create_access_token,
     create_refresh_token,
     decode_token,
@@ -59,14 +63,30 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
             detail=f"Public registration only supports roles: {', '.join(sorted(PUBLIC_REGISTRATION_ROLES))}",
         )
 
-    existing = db.scalar(select(User).where(User.email == payload.email.lower()))
-    if existing:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
+    norm_email = normalize_email(payload.email)
+    norm_phone = normalize_phone(payload.phone)
 
-    if payload.phone:
-        existing_phone = db.scalar(select(User).where(User.phone == payload.phone))
-        if existing_phone:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Phone number already registered")
+    existing_email = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email))
+    existing_phone = None
+    if norm_phone:
+        variants = phone_lookup_variants(norm_phone)
+        existing_phone = db.scalar(select(User).where(User.phone.in_(variants)))
+
+    if existing_email and existing_phone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Both email and mobile number are already associated with an account.",
+        )
+    if existing_email:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email address already exists. Please log in.",
+        )
+    if existing_phone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This mobile number is already registered.",
+        )
 
     role = db.scalar(select(Role).where(Role.name == role_name))
     if not role:
@@ -75,68 +95,76 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         db.flush()
 
     user = User(
-        email=payload.email.lower(),
+        email=norm_email,
         full_name=payload.full_name.strip(),
-        phone=payload.phone,
+        phone=norm_phone,
         password_hash=hash_password(payload.password),
         role_id=role.id,
         email_verification_token=generate_secure_token(24),
         is_verified=False,
     )
-    db.add(user)
-    db.flush()
+    try:
+        db.add(user)
+        db.flush()
 
-    db.add(UserProfile(user_id=user.id))
-    if role_name == "buyer":
-        db.add(Buyer(user_id=user.id))
-    elif role_name == "owner":
-        db.add(Owner(user_id=user.id))
-    elif role_name == "agent":
-        db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
-    elif role_name == "tenant":
-        db.add(Tenant(user_id=user.id))
-    elif role_name == "builder":
-        slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
-        db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
+        db.add(UserProfile(user_id=user.id))
+        if role_name == "buyer":
+            db.add(Buyer(user_id=user.id))
+        elif role_name == "owner":
+            db.add(Owner(user_id=user.id))
+        elif role_name == "agent":
+            db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
+        elif role_name == "tenant":
+            db.add(Tenant(user_id=user.id))
+        elif role_name == "builder":
+            slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
+            db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
 
-    access_token = create_access_token(str(user.id), role.name)
-    refresh_token = create_refresh_token(str(user.id), role.name)
-    r_payload = decode_token(refresh_token)
-    db.add(
-        UserSession(
-            user_id=user.id,
-            refresh_jti=r_payload["jti"],
-            user_agent=request.headers.get("user-agent", "")[:300],
-            ip_address=request.client.host if request.client else None,
-            expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        access_token = create_access_token(str(user.id), role.name)
+        refresh_token = create_refresh_token(str(user.id), role.name)
+        r_payload = decode_token(refresh_token)
+        db.add(
+            UserSession(
+                user_id=user.id,
+                refresh_jti=r_payload["jti"],
+                user_agent=request.headers.get("user-agent", "")[:300],
+                ip_address=request.client.host if request.client else None,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+            )
         )
-    )
 
-    send_notification(
-        db,
-        user_id=user.id,
-        event_type="welcome",
-        title="Welcome to INDIAN HOMES",
-        message=f"Hello {user.full_name}, your {role.display_name} account is ready. Please verify your email.",
-        action_url="/dashboard",
-    )
-    log_audit(
-        db,
-        user_id=user.id,
-        action="user.register",
-        entity_type="user",
-        entity_id=user.id,
-        details=f"Registered as {role.name}",
-        ip_address=request.client.host if request.client else None,
-    )
-    db.commit()
+        send_notification(
+            db,
+            user_id=user.id,
+            event_type="welcome",
+            title="Welcome to INDIAN HOMES",
+            message=f"Hello {user.full_name}, your {role.display_name} account is ready. Please verify your email.",
+            action_url="/dashboard",
+        )
+        log_audit(
+            db,
+            user_id=user.id,
+            action="user.register",
+            entity_type="user",
+            entity_id=user.id,
+            details=f"Registered as {role.name}",
+            ip_address=request.client.host if request.client else None,
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email address or mobile number already exists. Please log in.",
+        )
     db.refresh(user)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token, user=serialize_user(user))
 
 
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit(30, 60))])
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.email == payload.email.lower(), User.deleted_at.is_(None)))
+    norm_email = normalize_email(payload.email)
+    user = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email, User.deleted_at.is_(None)))
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     if user.is_suspended or not user.is_active:
@@ -267,7 +295,13 @@ def update_me(payload: ProfileUpdate, current_user: User = Depends(get_current_u
     if payload.full_name:
         current_user.full_name = payload.full_name.strip()
     if payload.phone is not None:
-        current_user.phone = payload.phone
+        norm_phone = normalize_phone(payload.phone)
+        if norm_phone:
+            variants = phone_lookup_variants(norm_phone)
+            dup = db.scalar(select(User).where(User.phone.in_(variants), User.id != current_user.id))
+            if dup:
+                raise HTTPException(status_code=409, detail="This mobile number is already registered.")
+        current_user.phone = norm_phone
 
     profile = db.scalar(select(UserProfile).where(UserProfile.user_id == current_user.id))
     if not profile:

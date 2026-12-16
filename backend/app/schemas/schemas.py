@@ -122,21 +122,36 @@ class PropertyCreate(BaseModel):
 
 
 class PropertyUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=5, max_length=255)
-    description: Optional[str] = Field(default=None, min_length=10)
+    title: Optional[str] = Field(default=None, min_length=3, max_length=255)
+    description: Optional[str] = Field(default=None, min_length=5)
+    listing_type: Optional[str] = Field(default=None, pattern="^(buy|rent|pg|flatmate)$")
+    category: Optional[str] = Field(default=None, pattern="^(apartment|villa|independent_house|plot|commercial|pg|flatmate)$")
     price_inr: Optional[float] = Field(default=None, gt=0)
     status: Optional[str] = None
-    bedrooms: Optional[int] = Field(default=None, ge=0)
-    bathrooms: Optional[int] = Field(default=None, ge=0)
+    bedrooms: Optional[int] = Field(default=None, ge=0, le=20)
+    bathrooms: Optional[int] = Field(default=None, ge=0, le=20)
+    balconies: Optional[int] = Field(default=None, ge=0, le=20)
     built_up_area_sqft: Optional[float] = Field(default=None, gt=0)
+    carpet_area_sqft: Optional[float] = Field(default=None, gt=0)
     furnishing_status: Optional[str] = None
+    parking_count: Optional[int] = Field(default=None, ge=0, le=20)
+    parking_type: Optional[str] = None
+    floor_number: Optional[int] = None
+    total_floors: Optional[int] = None
     possession_status: Optional[str] = None
     rera_registered: Optional[bool] = None
     rera_number: Optional[str] = None
     is_featured: Optional[bool] = None
     agent_id: Optional[int] = None
+    region_id: Optional[int] = None
+    location_id: Optional[int] = None
     locality: Optional[str] = None
+    pincode: Optional[str] = None
     address: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    video_url: Optional[str] = None
+    amenity_names: Optional[list[str]] = None
 
 
 class PropertyModeration(BaseModel):

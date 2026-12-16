@@ -36,10 +36,12 @@ function RegisterForm() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50/70 py-14">
+    <div className="min-h-screen bg-[var(--color-surface)] py-14 transition-colors duration-300">
       <div className="mx-auto max-w-lg px-4">
         <div className="card-premium p-8">
-          <img src="/logo.png" alt="INDIAN HOMES" className="h-10 w-auto" />
+          <span className="inline-flex rounded-xl bg-white/95 px-2.5 py-1">
+            <img src="/logo.png" alt="INDIAN HOMES" className="h-9 w-auto" />
+          </span>
           <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Create Your INDIAN HOMES Account</h1>
           <p className="mt-1 text-sm text-slate-600">Join as a Buyer, Property Owner, Real Estate Agent, Builder, or Tenant.</p>
 
@@ -76,7 +78,16 @@ function RegisterForm() {
               <input required minLength={8} type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Create a strong password" className="input-premium mt-1" />
             </div>
 
-            {error && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-600">{error}</p>}
+            {error && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                <p>{error}</p>
+                {(error.toLowerCase().includes("already") || error.toLowerCase().includes("log in")) && (
+                  <Link href="/login" className="mt-1 inline-block font-bold underline">
+                    Go to Sign In →
+                  </Link>
+                )}
+              </div>
+            )}
 
             <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3">
               <UserPlus className="h-4 w-4" /> {busy ? "Creating Account..." : "Create Account"}

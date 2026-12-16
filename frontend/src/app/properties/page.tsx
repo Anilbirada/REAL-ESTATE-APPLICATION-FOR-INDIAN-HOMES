@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useCallback } from "react";
+import React, { Suspense, useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -60,6 +60,34 @@ export function PropertiesExplorer({
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [localities, setLocalities] = useState<BengaluruLocality[]>([]);
   const [loading, setLoading] = useState(true);
+  const requestIdRef = useRef(0);
+
+  // Sync URL query params (e.g. clicking Buy / Rent / Commercial in Navbar) into filter state
+  const searchParamsKey = searchParams.toString();
+  useEffect(() => {
+    setFilters((prev) => ({
+      ...prev,
+      q: searchParams.get("q") || "",
+      region_slug: initialRegionSlug || searchParams.get("region_slug") || "",
+      locality_slug: initialLocalitySlug || searchParams.get("locality_slug") || "",
+      localities: searchParams.get("localities") || "",
+      listing_type: initialListingType || searchParams.get("listing_type") || "",
+      property_group: searchParams.get("property_group") || "",
+      category: searchParams.get("category") || "",
+      min_price: searchParams.get("min_price") || "",
+      max_price: searchParams.get("max_price") || "",
+      bedrooms: searchParams.get("bedrooms") || "",
+      bathrooms: searchParams.get("bathrooms") || "",
+      min_area: searchParams.get("min_area") || "",
+      furnishing_status: searchParams.get("furnishing_status") || "",
+      has_parking: searchParams.get("has_parking") === "true",
+      possession_status: searchParams.get("possession_status") || "",
+      rera_registered: searchParams.get("rera_registered") === "true",
+      verified_only: searchParams.get("verified_only") === "true",
+      sort_by: searchParams.get("sort_by") || "newest",
+    }));
+    setPage(1);
+  }, [searchParamsKey, initialListingType, initialRegionSlug, initialLocalitySlug]);
 
   useEffect(() => {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
@@ -72,6 +100,7 @@ export function PropertiesExplorer({
   }, [filters.region_slug]);
 
   const fetchProperties = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     try {
       const qs = new URLSearchParams();
@@ -85,19 +114,51 @@ export function PropertiesExplorer({
         }
       });
       const res = await apiFetch(`/properties/bengaluru?${qs.toString()}`);
+      // Prevent stale async responses from overwriting the latest category selection
+      if (reqId !== requestIdRef.current) return;
       setData(res);
       if (res.items?.length > 0) setSelectedMapProp(res.items[0]);
       else setSelectedMapProp(null);
     } catch (e) {
-      console.error(e);
+      if (reqId === requestIdRef.current) console.error(e);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) setLoading(false);
     }
   }, [filters, page]);
 
   useEffect(() => {
     fetchProperties();
   }, [fetchProperties]);
+
+  const activeCategoryMode: "all" | "buy" | "rent" | "commercial" =
+    filters.property_group === "commercial" || filters.category === "commercial"
+      ? "commercial"
+      : filters.listing_type === "rent"
+      ? "rent"
+      : filters.listing_type === "buy"
+      ? "buy"
+      : "all";
+
+  const selectCategoryMode = (mode: "all" | "buy" | "rent" | "commercial") => {
+    const nextParams = new URLSearchParams();
+    if (filters.region_slug) nextParams.set("region_slug", filters.region_slug);
+    if (filters.q) nextParams.set("q", filters.q);
+    if (mode === "buy") {
+      nextParams.set("listing_type", "buy");
+      setFilters((f) => ({ ...f, listing_type: "buy", property_group: "", category: "" }));
+    } else if (mode === "rent") {
+      nextParams.set("listing_type", "rent");
+      setFilters((f) => ({ ...f, listing_type: "rent", property_group: "", category: "" }));
+    } else if (mode === "commercial") {
+      nextParams.set("property_group", "commercial");
+      setFilters((f) => ({ ...f, listing_type: "", property_group: "commercial", category: "" }));
+    } else {
+      setFilters((f) => ({ ...f, listing_type: "", property_group: "", category: "" }));
+    }
+    setPage(1);
+    const qs = nextParams.toString();
+    router.replace(qs ? `/properties?${qs}` : "/properties", { scroll: false });
+  };
 
   const clearFilters = () => {
     setFilters({
@@ -135,6 +196,62 @@ export function PropertiesExplorer({
               <p className="mt-1 text-sm text-slate-600">
                 Showing <span className="font-bold text-blue-700">{data.total}</span> matching Bengaluru properties
               </p>
+
+              {/* Prominent Theme-Aware Category Filter Bar: ALL / BUY / RENT / COMMERCIAL */}
+              <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Property Category Filter">
+                {(
+                  [
+                    { id: "all", label: "ALL PROPERTIES" },
+                    { id: "buy", label: "BUY" },
+                    { id: "rent", label: "RENT" },
+                    { id: "commercial", label: "COMMERCIAL" },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeCategoryMode === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`category-filter-${tab.id}`}
+                      onClick={() => selectCategoryMode(tab.id)}
+                      className={
+                        active
+                          ? "btn-gradient-primary !rounded-xl !px-4 !py-2 text-xs font-extrabold tracking-wide ring-2 ring-[var(--color-accent)]/40"
+                          : "btn-outline-light !rounded-xl !px-4 !py-2 text-xs font-bold tracking-wide"
+                      }
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+                {activeCategoryMode === "commercial" && (
+                  <div className="ml-1 inline-flex items-center gap-1 rounded-xl border p-1" style={{ borderColor: "var(--color-border)" }}>
+                    {[
+                      { id: "", label: "All Commercial" },
+                      { id: "buy", label: "For Sale" },
+                      { id: "rent", label: "For Rent" },
+                    ].map((sub) => (
+                      <button
+                        key={sub.label}
+                        type="button"
+                        onClick={() => {
+                          setFilters((f) => ({ ...f, listing_type: sub.id, property_group: "commercial" }));
+                          setPage(1);
+                        }}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                          filters.listing_type === sub.id
+                            ? "bg-[var(--color-primary)] text-white"
+                            : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface)]"
+                        }`}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

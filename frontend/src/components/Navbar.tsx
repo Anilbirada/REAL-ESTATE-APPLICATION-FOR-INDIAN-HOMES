@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bell, Heart, GitCompareArrows, Menu, X, PlusCircle, LayoutDashboard, LogOut, UserCircle2, ChevronDown, Megaphone,
 } from "lucide-react";
@@ -20,12 +20,60 @@ const NAV_LINKS = [
   { href: "/advertise", label: "Advertise" },
 ];
 
+function DesktopNavLinks() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeListing = searchParams.get("listing_type") || "";
+  const activeGroup = searchParams.get("property_group") || "";
+
+  const isLinkActive = (href: string) => {
+    const [basePath, queryStr] = href.split("?");
+    if (pathname !== basePath) return false;
+    if (!queryStr) return true;
+    const targetParams = new URLSearchParams(queryStr);
+    const targetListing = targetParams.get("listing_type");
+    const targetGroup = targetParams.get("property_group");
+    if (targetGroup === "commercial") return activeGroup === "commercial";
+    if (targetListing) return activeListing === targetListing && activeGroup !== "commercial";
+    return false;
+  };
+
+  return (
+    <nav className="hidden items-center gap-1 xl:flex" aria-label="Main Navigation">
+      {NAV_LINKS.map((link) => {
+        const active = isLinkActive(link.href);
+        return (
+          <Link
+            key={link.label}
+            href={link.href}
+            aria-current={active ? "page" : undefined}
+            className={`relative rounded-lg px-3 py-2 text-sm font-bold transition-all duration-150 ${
+              active ? "shadow-sm ring-1 ring-[var(--color-accent)]" : "hover:opacity-85"
+            }`}
+            style={{
+              backgroundColor: active ? "var(--color-nav-chip-bg)" : "transparent",
+              color: active ? "var(--color-accent)" : "var(--color-nav-text)",
+            }}
+          >
+            {link.label}
+            {active && (
+              <span
+                className="absolute bottom-0.5 left-2.5 right-2.5 h-0.5 rounded-full"
+                style={{ backgroundColor: "var(--color-accent)" }}
+              />
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export default function Navbar() {
   const { user, wishlistIds, compareIds, unreadNotifications, logout } = useAuth();
   const { theme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const pathname = usePathname();
   const router = useRouter();
 
   const isDarkNav = theme === "luxury-blue-gold" || theme === "dark-luxury";
@@ -60,24 +108,9 @@ export default function Navbar() {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Main Navigation">
-          {NAV_LINKS.map((link) => {
-            const active = pathname === link.href.split("?")[0] && !link.href.includes("?");
-            return (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-150"
-                style={{
-                  backgroundColor: active ? "var(--color-nav-chip-bg)" : "transparent",
-                  color: active ? "var(--color-accent)" : "var(--color-nav-text)",
-                }}
-              >
-                {link.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <Suspense fallback={<div className="hidden xl:flex h-9 w-96" />}>
+          <DesktopNavLinks />
+        </Suspense>
 
         <div className="hidden items-center gap-2 lg:flex">
           {/* Working 4-Theme Switcher */}
