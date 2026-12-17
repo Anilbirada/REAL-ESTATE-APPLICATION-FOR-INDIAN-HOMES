@@ -28,7 +28,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   brand_name: "INDIAN HOMES PROPERTIES",
   hero_headline: "Best Real Estate Free Property Listing in Bangalore",
   hero_subheadline:
-    "Discover residential apartments, luxury villas, independent houses, plots, and commercial properties across all 5 regions and 74 localities of Bengaluru.",
+    "Discover residential apartments, luxury villas, independent houses, plots, and commercial properties across all 5 regions and 109 localities of Bengaluru.",
   hero_banner_url: "/hero/slide-1-bengaluru-metro.webp",
   company_name: "INDIAN HOMES PROPERTIES",
   office_address: "# 63 Manipal county road Singasandra Hosur road Bangalore 560068",

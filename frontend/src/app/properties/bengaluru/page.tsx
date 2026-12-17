@@ -23,7 +23,7 @@ export default function BengaluruDirectoryPage() {
             <p className="text-xs font-bold uppercase tracking-wider text-blue-600">Karnataka • India</p>
             <h1 className="mt-1 text-3xl font-extrabold text-slate-900">Bengaluru Real Estate Directory</h1>
             <p className="mt-1 text-sm text-slate-600">
-              Browse all 5 Bengaluru regions and 74 localities with live property counts
+              Browse all 5 Bengaluru regions and 109 localities with live property counts
             </p>
           </div>
           <Link href="/properties" className="btn-gradient-primary">

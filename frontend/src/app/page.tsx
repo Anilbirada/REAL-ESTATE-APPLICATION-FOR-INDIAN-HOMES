@@ -137,7 +137,7 @@ export default function HomePage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} />
-                5 Bangalore Zones • 74 Localities
+                5 Bengaluru Zones • 109 Localities
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4" style={{ color: "var(--color-primary)" }} />

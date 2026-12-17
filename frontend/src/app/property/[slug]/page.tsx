@@ -382,7 +382,7 @@ export default function PropertyDetailPage() {
                   { icon: Car, label: "Parking", value: `${prop.parking_count} (${prop.parking_type || "Covered"})` },
                   { icon: Compass, label: "Facing", value: prop.facing || "East" },
                   { icon: Layers, label: "Floor", value: prop.floor_number ? `${prop.floor_number} of ${prop.total_floors}` : "Ground" },
-                  { icon: Building, label: "Possession", value: prop.possession_status.replace("_", " ") },
+                  { icon: Building, label: "Possession", value: prop.possession_status.replace(/_/g, " ") },
                 ].map((spec) => (
                   <div key={spec.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
                     <spec.icon className="h-4 w-4 text-blue-600" />

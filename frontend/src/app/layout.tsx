@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     template: "%s | INDIAN HOMES PROPERTIES",
   },
   description:
-    "Best Real Estate Free Property Listing in Bangalore. Buy, sell, rent, and manage residential apartments, luxury villas, independent houses, plots, and commercial offices across all 5 regions and 74 localities of Bengaluru.",
+    "Best Real Estate Free Property Listing in Bangalore. Buy, sell, rent, and manage residential apartments, luxury villas, independent houses, plots, and commercial offices across all 5 regions and 109 localities of Bengaluru.",
   icons: { icon: "/favicon.svg" },
   openGraph: {
     title: "INDIAN HOMES PROPERTIES — Best Real Estate Free Property Listing in Bangalore",

@@ -316,7 +316,7 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
             className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider"
             style={{ color: "var(--color-text-muted)" }}
           >
-            Step 3 – Property Type
+            Step 4 – Property Type
           </label>
           <select
             id="search-property-type"
@@ -339,7 +339,7 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
             className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider"
             style={{ color: "var(--color-text-muted)" }}
           >
-            Step 4 – Budget
+            Step 5 – Budget
           </label>
           <div className="grid grid-cols-2 gap-1.5">
             <div className="relative">

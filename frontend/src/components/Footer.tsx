@@ -55,7 +55,7 @@ export default function Footer() {
               <img src="/logo.png" alt={config.brand_name} className="h-12 w-auto object-contain" />
             </span>
             <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
-              Find Your Property. Deal Directly. 0% Brokerage on direct owner listings across all 5 regions and 74 localities of Bengaluru.
+              Find Your Property. Deal Directly. 0% Brokerage on direct owner listings across all 5 regions and 109 localities of Bengaluru.
             </p>
             <div
               className="mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
