@@ -177,13 +177,16 @@ export default function PropertyDetailPage() {
     }
   };
 
-  const agentPhone = (prop.agent?.phone || "+919800000001").replace(/[^0-9+]/g, "");
-  const whatsappUrl = `https://wa.me/${agentPhone.replace("+", "")}?text=${encodeURIComponent(
-    `Hello, I am interested in ${prop.title} (${prop.property_code}) listed on INDIAN HOMES.`
-  )}`;
+  const rawContactPhone = prop.agent?.phone || prop.owner_contact_phone || "";
+  const contactPhone = rawContactPhone ? rawContactPhone.replace(/[^0-9+]/g, "") : "";
+  const whatsappUrl = contactPhone
+    ? `https://wa.me/${contactPhone.replace("+", "")}?text=${encodeURIComponent(
+        `Hello, I am interested in ${prop.title} (${prop.property_code}) listed on INDIAN HOMES.`
+      )}`
+    : "";
 
   return (
-    <div className="bg-slate-50/50 pb-16">
+    <div className="bg-slate-50/50 pb-28 lg:pb-16">
       {/* Structured Data (JSON-LD) for SEO */}
       <script
         type="application/ld+json"
@@ -243,6 +246,11 @@ export default function PropertyDetailPage() {
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold capitalize text-slate-700">
                 Status: {prop.status}
               </span>
+              {(prop.is_zero_brokerage || prop.posted_by_type === "owner") && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-xs font-extrabold text-white shadow-sm">
+                  0% Brokerage • Direct Owner
+                </span>
+              )}
             </div>
             <h1 className="mt-3 text-3xl font-extrabold text-slate-900 sm:text-4xl">{prop.title}</h1>
             <p className="mt-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-600">
@@ -451,19 +459,25 @@ export default function PropertyDetailPage() {
                     </p>
                   </div>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <a href={`tel:${agentPhone}`} className="btn-gradient-accent !py-2 text-xs">
-                    <Phone className="h-3.5 w-3.5" /> Call Now
-                  </a>
-                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-gradient-emerald !py-2 text-xs">
-                    <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-                  </a>
-                </div>
+                {(contactPhone || whatsappUrl) && (
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    {contactPhone && (
+                      <a href={`tel:${contactPhone}`} className="btn-gradient-accent !py-2 text-xs">
+                        <Phone className="h-3.5 w-3.5" /> Call Owner
+                      </a>
+                    )}
+                    {whatsappUrl && (
+                      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-gradient-emerald !py-2 text-xs">
+                        <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Enquiry & Site Visit Tabs */}
-            <div className="card-premium p-5">
+            <div id="contact-owner" className="card-premium p-5 scroll-mt-24">
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
                 <button
                   onClick={() => setActiveTab("enquiry")}
@@ -560,6 +574,63 @@ export default function PropertyDetailPage() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Fixed Mobile Contact Action Bar */}
+      <div
+        className="fixed bottom-14 inset-x-0 z-30 border-t px-3 py-2 shadow-lg backdrop-blur-md lg:hidden"
+        style={{
+          backgroundColor: "var(--color-card)",
+          borderColor: "var(--color-border)",
+        }}
+      >
+        <div className="mx-auto flex max-w-md items-center justify-between gap-2">
+          {contactPhone ? (
+            <a href={`tel:${contactPhone}`} className="btn-gradient-accent flex-1 !py-2 text-xs">
+              <Phone className="h-3.5 w-3.5" /> Call
+            </a>
+          ) : null}
+          {whatsappUrl ? (
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-gradient-emerald flex-1 !py-2 text-xs">
+              <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+            </a>
+          ) : null}
+          <a
+            href="#contact-owner"
+            onClick={() => setActiveTab("enquiry")}
+            className="btn-gradient-primary flex-1 !py-2 text-xs"
+          >
+            Send Enquiry
+          </a>
+          <button
+            type="button"
+            aria-label={isWishlisted ? "Remove from Wishlist" : "Add to Wishlist"}
+            onClick={() => {
+              if (!user) {
+                if (typeof window !== "undefined") {
+                  sessionStorage.setItem("ih_pending_wishlist_id", String(prop.id));
+                }
+                router.push("/login");
+                return;
+              }
+              toggleWishlist(prop.id);
+            }}
+            className={`rounded-xl border p-2 transition ${
+              isWishlisted ? "border-rose-500 bg-rose-500 text-white" : ""
+            }`}
+            style={
+              !isWishlisted
+                ? {
+                    borderColor: "var(--color-border)",
+                    backgroundColor: "var(--color-surface)",
+                    color: "var(--color-text)",
+                  }
+                : undefined
+            }
+          >
+            <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
+          </button>
+        </div>
       </div>
     </div>
   );

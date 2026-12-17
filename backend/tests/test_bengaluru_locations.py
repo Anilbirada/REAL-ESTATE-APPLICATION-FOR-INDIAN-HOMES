@@ -1,27 +1,25 @@
 from tests.conftest import login_as
 
 
-def test_bengaluru_5_regions_74_unique_localities_and_75_demo_properties(client):
+def test_bengaluru_5_regions_109_unique_localities_and_75_demo_properties(client):
     # Both /api/v1 and /api alias work
     regions = client.get("/api/locations/bengaluru/regions").json()
     assert len(regions) == 5
     by_slug = {r["slug"]: r for r in regions}
     assert set(by_slug.keys()) == {"north", "south", "east", "west", "central"}
 
-    # Exact locality counts: 15 + 16 + 16 + 12 + 15 = 74
-    assert by_slug["north"]["locality_count"] == 15
-    assert by_slug["south"]["locality_count"] == 16
-    assert by_slug["east"]["locality_count"] == 16
-    assert by_slug["west"]["locality_count"] == 12
-    assert by_slug["central"]["locality_count"] == 15
+    # Every zone has at least 20 localities (22 + 21 + 21 + 21 + 24 = 109)
+    for slug in ("north", "south", "east", "west", "central"):
+        assert by_slug[slug]["locality_count"] >= 20
 
     # Every region has at least 15 seeded demo properties
     for slug in ("north", "south", "east", "west", "central"):
         assert by_slug[slug]["property_count"] >= 15
 
-    # All 74 unique localities, zero duplicates, Devanahalli & Anekal marked peripheral
+    # All 109 unique localities (>= 100), zero duplicates, Devanahalli & Anekal marked peripheral
     locs = client.get("/api/locations/bengaluru/localities").json()
-    assert len(locs) == 74
+    assert len(locs) >= 100
+    assert len(locs) == 109
     names = [l["locality"].lower() for l in locs]
     assert len(names) == len(set(names))
 
@@ -46,7 +44,7 @@ def test_combined_bengaluru_search_and_region_locality_endpoints(client):
     # Region endpoint
     east = client.get("/api/properties/bengaluru/region/east").json()
     assert east["region"]["name"] == "East Bengaluru"
-    assert len(east["localities"]) == 16
+    assert len(east["localities"]) >= 20
     assert east["total"] >= 15
 
     # Locality endpoint

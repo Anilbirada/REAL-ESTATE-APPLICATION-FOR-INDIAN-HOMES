@@ -70,8 +70,19 @@ function LoginInner() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const cleaned = phone.replace(/\s+/g, "");
-    if (!cleaned.includes("@") && cleaned.replace(/\D/g, "").length < 10) {
+    const raw = phone.trim();
+    if (!raw) {
+      setError("Please enter your registered mobile number or email.");
+      return;
+    }
+    const isEmail = raw.includes("@");
+    const cleaned = isEmail ? raw.toLowerCase() : raw.replace(/\s+/g, "");
+    if (isEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+    } else if (cleaned.replace(/\D/g, "").length < 10) {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
@@ -189,39 +200,41 @@ function LoginInner() {
 
           {!forgotMode ? (
             <>
-              <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Sign in with Mobile Number</h1>
+              <h1 className="mt-5 text-2xl font-extrabold text-slate-900">Sign in to Your Account</h1>
               <p className="mt-1 text-sm text-slate-600">
-                Enter your registered mobile number and password to access your {config.brand_name} dashboard.
+                Enter your registered mobile number or email and password to access your {config.brand_name} dashboard.
               </p>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
                 <div>
                   <label htmlFor="login-phone" className="text-xs font-bold text-slate-700">
-                    Mobile Number
+                    Mobile Number or Email
                   </label>
                   <div className="mt-1 flex gap-2">
-                    <select
-                      aria-label="Country Code"
-                      value={countryCode}
-                      onChange={(e) => setCountryCode(e.target.value)}
-                      className="input-premium !w-28 shrink-0 font-semibold"
-                    >
-                      {COUNTRY_CODES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                    {!phone.includes("@") && (
+                      <select
+                        aria-label="Country Code"
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="input-premium !w-28 shrink-0 font-semibold"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <div className="relative flex-1">
                       <Smartphone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
                         id="login-phone"
                         required
-                        type="tel"
-                        inputMode="tel"
+                        type="text"
+                        autoComplete="username"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="9876543210"
+                        placeholder="9876543210 or you@example.com"
                         className="input-premium pl-10"
                       />
                     </div>

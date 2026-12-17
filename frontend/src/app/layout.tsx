@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { SiteConfigProvider } from "@/context/SiteConfigContext";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import MobileBottomNav from "@/components/MobileBottomNav";
 
 export const metadata: Metadata = {
   title: {
@@ -32,7 +33,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-theme="luxury-blue-gold" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <link rel="preload" as="image" href="/hero/slide-1-bengaluru-metro.webp" type="image/webp" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -48,15 +48,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SiteConfigProvider>
             <AuthProvider>
               <Navbar />
-              <main className="flex-1">{children}</main>
+              <main className="flex-1 pb-16 lg:pb-0">{children}</main>
               <Footer />
-              {/* Mobile Quick Floating CTA for 1-tap Free Property Posting */}
-              <Link
-                href="/post-property"
-                className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xl shadow-emerald-600/30 lg:hidden"
-              >
-                + Post Property FREE
-              </Link>
+              <MobileBottomNav />
             </AuthProvider>
           </SiteConfigProvider>
         </ThemeProvider>

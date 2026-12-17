@@ -118,10 +118,10 @@ BENGALURU_REGIONS = [
     },
 ]
 
-# All 74 unique localities across the 5 Bengaluru regions:
+# All 109 unique localities across the 5 Bengaluru regions (>= 20 per zone):
 # (region_slug, locality_name, pincode, lat, lng, is_peripheral, is_popular)
 BENGALURU_LOCALITIES = [
-    # A. NORTH BENGALURU (15)
+    # A. NORTH BENGALURU (22)
     ("north", "Yelahanka", "560064", 13.1007, 77.5963, False, True),
     ("north", "Hebbal", "560024", 13.0358, 77.5970, False, True),
     ("north", "Jakkur", "560064", 13.0785, 77.6066, False, False),
@@ -137,8 +137,15 @@ BENGALURU_LOCALITIES = [
     ("north", "Dasarahalli", "560057", 13.0442, 77.5125, False, False),
     ("north", "Bagalur", "562149", 13.1335, 77.6695, False, False),
     ("north", "Devanahalli", "562110", 13.2473, 77.7139, True, True),
+    ("north", "Kodigehalli", "560092", 13.0615, 77.5754, False, False),
+    ("north", "Amruthahalli", "560092", 13.0663, 77.5993, False, False),
+    ("north", "RT Nagar", "560032", 13.0247, 77.5948, False, True),
+    ("north", "Sanjaynagar", "560094", 13.0336, 77.5755, False, False),
+    ("north", "Kannur", "562149", 13.0846, 77.6645, False, False),
+    ("north", "Judicial Layout", "560065", 13.0914, 77.5841, False, False),
+    ("north", "Doddaballapur Road", "560064", 13.1325, 77.5681, False, False),
 
-    # B. SOUTH BENGALURU (16)
+    # B. SOUTH BENGALURU (21)
     ("south", "Jayanagar", "560041", 12.9308, 77.5838, False, True),
     ("south", "JP Nagar", "560078", 12.9063, 77.5857, False, True),
     ("south", "Banashankari", "560070", 12.9255, 77.5468, False, True),
@@ -155,8 +162,13 @@ BENGALURU_LOCALITIES = [
     ("south", "Konanakunte", "560062", 12.8854, 77.5681, False, False),
     ("south", "Gottigere", "560083", 12.8568, 77.5882, False, False),
     ("south", "Anekal", "562106", 12.7109, 77.6956, True, False),
+    ("south", "Basavanagudi", "560004", 12.9406, 77.5738, False, True),
+    ("south", "Bannerghatta Road", "560076", 12.8878, 77.5969, False, True),
+    ("south", "Padmanabhanagar", "560070", 12.9163, 77.5567, False, False),
+    ("south", "Anjanapura", "560062", 12.8576, 77.5618, False, False),
+    ("south", "Koramangala", "560034", 12.9352, 77.6245, False, True),
 
-    # C. EAST BENGALURU (16)
+    # C. EAST BENGALURU (21)
     ("east", "Whitefield", "560066", 12.9698, 77.7500, False, True),
     ("east", "Marathahalli", "560037", 12.9591, 77.6974, False, True),
     ("east", "KR Puram", "560036", 13.0170, 77.7044, False, False),
@@ -172,9 +184,14 @@ BENGALURU_LOCALITIES = [
     ("east", "Domlur", "560071", 12.9609, 77.6387, False, False),
     ("east", "Indiranagar", "560038", 12.9784, 77.6408, False, True),
     ("east", "CV Raman Nagar", "560093", 12.9855, 77.6639, False, False),
-    ("east", "HAL", "560017", 12.9580, 77.6660, False, False),
+    ("east", "HAL Layout", "560017", 12.9580, 77.6660, False, False),
+    ("east", "AECS Layout", "560037", 12.9648, 77.7126, False, False),
+    ("east", "Kundalahalli", "560037", 12.9675, 77.7155, False, False),
+    ("east", "Doddanekkundi", "560037", 12.9737, 77.6946, False, False),
+    ("east", "Ramamurthy Nagar", "560016", 13.0161, 77.6778, False, False),
+    ("east", "Banaswadi", "560043", 13.0142, 77.6518, False, False),
 
-    # D. WEST BENGALURU (12 unique; Peenya is in North Bengaluru)
+    # D. WEST BENGALURU (21; Peenya & Dasarahalli remain in North Bengaluru)
     ("west", "Rajajinagar", "560010", 12.9982, 77.5530, False, True),
     ("west", "Vijayanagar", "560040", 12.9719, 77.5308, False, True),
     ("west", "Nagarbhavi", "560072", 12.9592, 77.5108, False, False),
@@ -187,8 +204,17 @@ BENGALURU_LOCALITIES = [
     ("west", "Kamakshipalya", "560079", 12.9845, 77.5262, False, False),
     ("west", "Attiguppe", "560040", 12.9620, 77.5335, False, False),
     ("west", "Ullal", "560056", 12.9561, 77.4882, False, False),
+    ("west", "Yeshwanthpur", "560022", 13.0250, 77.5430, False, True),
+    ("west", "RPC Layout", "560040", 12.9636, 77.5384, False, False),
+    ("west", "Jalahalli West", "560015", 13.0561, 77.5162, False, False),
+    ("west", "Mahalakshmi Layout", "560086", 13.0125, 77.5471, False, False),
+    ("west", "Vijayanagar Extension", "560040", 12.9672, 77.5245, False, False),
+    ("west", "HMT Layout", "560013", 13.0436, 77.5332, False, False),
+    ("west", "Nagarbhavi 2nd Stage", "560072", 12.9522, 77.5061, False, False),
+    ("west", "Nandini Layout", "560096", 13.0160, 77.5364, False, False),
+    ("west", "Laggere", "560058", 13.0088, 77.5228, False, False),
 
-    # E. CENTRAL BENGALURU (15)
+    # E. CENTRAL BENGALURU (24)
     ("central", "MG Road", "560001", 12.9756, 77.6066, False, True),
     ("central", "Brigade Road", "560001", 12.9718, 77.6071, False, True),
     ("central", "Shivajinagar", "560051", 12.9857, 77.6057, False, False),
@@ -204,6 +230,15 @@ BENGALURU_LOCALITIES = [
     ("central", "Frazer Town", "560005", 12.9972, 77.6143, False, True),
     ("central", "Cox Town", "560005", 12.9942, 77.6215, False, False),
     ("central", "Ulsoor", "560008", 12.9817, 77.6285, False, True),
+    ("central", "Lavelle Road", "560001", 12.9711, 77.5968, False, True),
+    ("central", "Cunningham Road", "560052", 12.9854, 77.5944, False, False),
+    ("central", "Cubbon Road", "560001", 12.9803, 77.6017, False, False),
+    ("central", "Infantry Road", "560001", 12.9820, 77.5978, False, False),
+    ("central", "Benson Town", "560046", 13.0018, 77.6005, False, False),
+    ("central", "Austin Town", "560047", 12.9617, 77.6122, False, False),
+    ("central", "Museum Road", "560001", 12.9736, 77.6025, False, False),
+    ("central", "Palace Road", "560001", 12.9896, 77.5861, False, False),
+    ("central", "Race Course Road", "560001", 12.9819, 77.5820, False, False),
 ]
 
 

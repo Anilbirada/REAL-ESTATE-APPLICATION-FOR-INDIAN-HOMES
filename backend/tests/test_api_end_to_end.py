@@ -24,7 +24,7 @@ def test_public_locations_agents_builders_testimonials(client):
     assert len(states) == 1 and states[0]["name"] == "Karnataka"
     cities = client.get("/api/v1/locations/cities").json()
     assert len(cities) == 1 and cities[0]["name"] == "Bengaluru"
-    assert len(client.get("/api/v1/locations/bengaluru/localities").json()) == 74
+    assert len(client.get("/api/v1/locations/bengaluru/localities").json()) >= 100
     assert len(client.get("/api/v1/amenities").json()) >= 10
     assert len(client.get("/api/v1/agents").json()) >= 4
     assert len(client.get("/api/v1/builders").json()) >= 4

@@ -55,7 +55,7 @@ export default function Footer() {
               <img src="/logo.png" alt={config.brand_name} className="h-12 w-auto object-contain" />
             </span>
             <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
-              {config.hero_headline}. Complete Bengaluru real estate marketplace covering all 5 regions and 74 localities.
+              Find Your Property. Deal Directly. 0% Brokerage on direct owner listings across all 5 regions and 74 localities of Bengaluru.
             </p>
             <div
               className="mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
@@ -143,6 +143,11 @@ export default function Footer() {
                   Terms &amp; Conditions
                 </Link>
               </li>
+              <li>
+                <Link href="/terms-and-conditions#privacy-policy" className="transition hover:underline">
+                  Privacy Policy
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -175,11 +180,15 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                <span>{config.contact_phone}</span>
+                <a href={`tel:${config.contact_phone.replace(/[^0-9+]/g, "")}`} className="hover:underline">
+                  {config.contact_phone}
+                </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
-                <span>{config.contact_email}</span>
+                <a href={`mailto:${config.contact_email}`} className="hover:underline">
+                  {config.contact_email}
+                </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Clock className="h-4 w-4 shrink-0" style={{ color: "var(--color-accent)" }} />
@@ -203,6 +212,10 @@ export default function Footer() {
             © {new Date().getFullYear()} {config.brand_name}.{" "}
             <Link href="/terms-and-conditions" className="underline hover:opacity-80">
               Terms &amp; Conditions
+            </Link>
+            {" · "}
+            <Link href="/terms-and-conditions#privacy-policy" className="underline hover:opacity-80">
+              Privacy Policy
             </Link>
           </p>
           <p>{config.footer_note}</p>

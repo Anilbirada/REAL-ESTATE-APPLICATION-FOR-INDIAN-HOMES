@@ -25,6 +25,8 @@ def seeded_db():
 
 @pytest.fixture(scope="module")
 def client():
+    from app.core.deps import _rate_buckets
+    _rate_buckets.clear()
     with TestClient(app) as c:
         yield c
 

@@ -12,13 +12,13 @@ import { useSiteConfig } from "@/context/SiteConfigContext";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const NAV_LINKS = [
-  { href: "/properties/bengaluru", label: "Regions" },
+  { href: "/", label: "Home" },
   { href: "/properties?listing_type=buy", label: "Buy" },
   { href: "/properties?listing_type=rent", label: "Rent" },
   { href: "/properties?property_group=commercial", label: "Commercial" },
   { href: "/projects", label: "Projects" },
-  { href: "/about", label: "About" },
-  { href: "/advertise", label: "Advertise" },
+  { href: "/about", label: "About Us" },
+  { href: "/contact", label: "Contact Us" },
 ];
 
 function DesktopNavLinks() {
@@ -29,6 +29,7 @@ function DesktopNavLinks() {
 
   const isLinkActive = (href: string) => {
     const [basePath, queryStr] = href.split("?");
+    if (basePath === "/") return pathname === "/";
     if (pathname !== basePath) return false;
     if (!queryStr) return true;
     const targetParams = new URLSearchParams(queryStr);
@@ -40,7 +41,7 @@ function DesktopNavLinks() {
   };
 
   return (
-    <nav className="hidden items-center gap-1 xl:flex" aria-label="Main Navigation">
+    <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Main Navigation">
       {NAV_LINKS.map((link) => {
         const active = isLinkActive(link.href);
         return (
@@ -48,7 +49,7 @@ function DesktopNavLinks() {
             key={link.label}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`relative rounded-lg px-3 py-2 text-sm font-bold transition-all duration-150 ${
+            className={`relative rounded-lg px-2.5 py-2 text-[13px] font-bold whitespace-nowrap transition-all duration-150 ${
               active ? "shadow-sm ring-1 ring-[var(--color-accent)]" : "hover:opacity-85"
             }`}
             style={{
@@ -227,9 +228,22 @@ export default function Navbar() {
               )}
             </div>
           ) : (
-            <Link href="/login" className="btn-gradient-primary !px-4 !py-2 text-sm whitespace-nowrap">
-              Sign In
-            </Link>
+            <div className="flex items-center gap-1.5">
+              <Link
+                href="/login"
+                className="rounded-xl border px-3 py-2 text-xs font-bold whitespace-nowrap transition hover:opacity-85"
+                style={{
+                  borderColor: "var(--color-nav-border)",
+                  backgroundColor: "var(--color-nav-chip-bg)",
+                  color: "var(--color-nav-text)",
+                }}
+              >
+                Login
+              </Link>
+              <Link href="/register" className="btn-gradient-primary !px-3.5 !py-2 text-xs whitespace-nowrap">
+                Register
+              </Link>
+            </div>
           )}
         </div>
 

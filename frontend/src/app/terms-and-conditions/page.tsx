@@ -122,7 +122,12 @@ export default function TermsAndConditionsPage() {
 
           <div className="mt-8 space-y-6">
             {SECTIONS.map((sec) => (
-              <section key={sec.title} className="border-b pb-5 last:border-b-0" style={{ borderColor: "var(--color-border)" }}>
+              <section
+                key={sec.title}
+                id={sec.title.startsWith("14.") ? "privacy-policy" : undefined}
+                className="border-b pb-5 last:border-b-0 scroll-mt-24"
+                style={{ borderColor: "var(--color-border)" }}
+              >
                 <h2 className="text-base font-extrabold">{sec.title}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-[var(--color-text-muted)]">{sec.body}</p>
               </section>

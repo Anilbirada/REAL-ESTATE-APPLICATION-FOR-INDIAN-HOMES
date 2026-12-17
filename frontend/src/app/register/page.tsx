@@ -23,11 +23,24 @@ function RegisterForm() {
   });
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSuccessMsg("");
+    const cleanEmail = form.email.trim().toLowerCase();
+    const cleanPhone = form.phone.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (phoneDigits.length < 10) {
+      setError("Please enter a valid 10-digit mobile number.");
+      return;
+    }
     if (!termsAccepted) {
       setError("Please agree to the Terms and Conditions and Privacy Policy before registering.");
       return;
@@ -36,9 +49,13 @@ function RegisterForm() {
     try {
       await register({
         ...form,
+        email: cleanEmail,
+        full_name: form.full_name.trim(),
+        phone: cleanPhone,
         terms_accepted: true,
         terms_version: config.terms_version || "2026.1",
       });
+      setSuccessMsg("Account created successfully! Redirecting to your dashboard...");
       router.push(nextUrl);
     } catch (err: any) {
       setError(err.message || "Registration failed");
@@ -106,6 +123,12 @@ function RegisterForm() {
                 and Privacy Policy.
               </span>
             </label>
+
+            {successMsg && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
+                <p>{successMsg}</p>
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">

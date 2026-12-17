@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2, MapPin, ShieldCheck, Smartphone, Eye, ArrowRight, ArrowLeft, Upload, Sparkles,
+  CheckCircle2, MapPin, ShieldCheck, Eye, ArrowRight, ArrowLeft, Upload,
+  ChevronLeft, ChevronRight, Home, KeyRound, Briefcase,
 } from "lucide-react";
 import { apiFetch, formatINR } from "@/lib/api";
 import {
@@ -14,19 +15,42 @@ import {
 } from "@/lib/locations";
 import { useAuth } from "@/context/AuthContext";
 
-const STEPS = ["Account & OTP", "Category & Details", "Bengaluru Location", "Media & Contact", "Preview & Publish"];
+const STEPS = [
+  "Purpose",
+  "Property Type",
+  "Location",
+  "Details",
+  "Photos",
+  "Contact",
+  "Preview",
+];
+
+const DRAFT_KEY = "ih_post_property_draft_v2";
+
+const PURPOSE_OPTIONS = [
+  { id: "sell", label: "Sell", desc: "List a home, villa, or plot for sale", icon: Home },
+  { id: "rent", label: "Rent", desc: "Find tenants for your flat or house", icon: KeyRound },
+  { id: "commercial", label: "Commercial", desc: "Lease or sell office, shop, or space", icon: Briefcase },
+] as const;
+
+const TYPE_OPTIONS = [
+  { id: "apartment", label: "Apartment", subtype: "apartment" },
+  { id: "independent_house", label: "House", subtype: "independent_house" },
+  { id: "villa", label: "Villa", subtype: "villa" },
+  { id: "plot", label: "Plot", subtype: "plot" },
+  { id: "office", label: "Office", subtype: "office", backendCategory: "commercial" },
+  { id: "shop", label: "Shop", subtype: "shop", backendCategory: "commercial" },
+];
 
 export default function FreePostPropertyPage() {
   const { user, register, login } = useAuth();
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(0);
+  const [purpose, setPurpose] = useState<"sell" | "rent" | "commercial">("sell");
+  const [selectedTypeId, setSelectedTypeId] = useState("apartment");
 
-  // Step 0: Auth + Mobile OTP
+  // Quick Auth (Step 6 when not logged in)
   const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [authForm, setAuthForm] = useState({ full_name: "", email: "", phone: "", password: "", role: "owner" });
-  const [otpPhone, setOtpPhone] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [devOtpHint, setDevOtpHint] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
 
   // Location data
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
@@ -41,20 +65,20 @@ export default function FreePostPropertyPage() {
     is_zero_brokerage: true,
     title: "",
     description: "",
-    price_inr: "12500000",
+    price_inr: "9500000",
     bedrooms: "3",
-    bathrooms: "3",
-    balconies: "2",
-    built_up_area_sqft: "1650",
-    carpet_area_sqft: "1320",
+    bathrooms: "2",
+    balconies: "1",
+    built_up_area_sqft: "1450",
+    carpet_area_sqft: "",
     furnishing_status: "semi_furnished",
-    floor_number: "4",
-    total_floors: "12",
+    floor_number: "2",
+    total_floors: "8",
     parking_count: "1",
     property_age_years: "1",
     possession_status: "ready_to_move",
     preferred_tenants: "Family / Working Professionals",
-    amenities: ["24x7 Security", "Power Backup", "Covered Parking", "High-Speed Lift"],
+    amenities: ["24x7 Security", "Power Backup", "Covered Parking"],
     region_id: "",
     location_id: "",
     locality: "",
@@ -69,11 +93,36 @@ export default function FreePostPropertyPage() {
     owner_contact_email: "",
     preferred_contact_method: "phone_whatsapp",
   });
+
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [publishedProp, setPublishedProp] = useState<any>(null);
+
+  // Restore draft
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.form) setForm((f) => ({ ...f, ...parsed.form }));
+        if (parsed.purpose) setPurpose(parsed.purpose);
+        if (parsed.selectedTypeId) setSelectedTypeId(parsed.selectedTypeId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  // Save draft
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, purpose, selectedTypeId }));
+    } catch {
+      // ignore storage errors
+    }
+  }, [form, purpose, selectedTypeId]);
 
   useEffect(() => {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
@@ -81,7 +130,6 @@ export default function FreePostPropertyPage() {
 
   useEffect(() => {
     if (user) {
-      setOtpPhone(user.phone || "");
       setForm((f) => ({
         ...f,
         posted_by_type: user.role === "agent" ? "agent" : "owner",
@@ -101,42 +149,38 @@ export default function FreePostPropertyPage() {
     fetchBengaluruLocalities({ region_id: form.region_id }).then(setLocalities).catch(() => {});
   }, [form.region_id]);
 
-  const handleQuickAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    try {
-      if (authMode === "register") {
-        await register(authForm);
-        setOtpPhone(authForm.phone);
-      } else {
-        await login(authForm.email, authForm.password);
+  const handlePurposeSelect = (p: "sell" | "rent" | "commercial") => {
+    setPurpose(p);
+    if (p === "commercial") {
+      setSelectedTypeId("office");
+      setForm((f) => ({
+        ...f,
+        listing_type: "rent",
+        category: "commercial",
+        property_subtype: "office",
+      }));
+    } else {
+      const nextListing = p === "rent" ? "rent" : "buy";
+      setForm((f) => ({
+        ...f,
+        listing_type: nextListing,
+        category: f.category === "commercial" ? "apartment" : f.category,
+        property_subtype: f.category === "commercial" ? "apartment" : f.property_subtype,
+      }));
+      if (selectedTypeId === "office" || selectedTypeId === "shop") {
+        setSelectedTypeId("apartment");
       }
-    } catch (err: any) {
-      setError(err.message || "Authentication failed");
     }
   };
 
-  const handleSendOtp = async () => {
-    setError("");
-    try {
-      const res = await apiFetch(`/auth/otp/send?phone=${encodeURIComponent(otpPhone)}`, { method: "POST" });
-      if (res.dev_otp_preview) setDevOtpHint(res.dev_otp_preview);
-    } catch (err: any) {
-      setError(err.message);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    setError("");
-    try {
-      await apiFetch(`/auth/otp/verify?phone=${encodeURIComponent(otpPhone)}&otp_code=${encodeURIComponent(otpCode)}`, {
-        method: "POST",
-      });
-      setOtpVerified(true);
-      setStep(1);
-    } catch (err: any) {
-      setError(err.message);
-    }
+  const handleTypeSelect = (t: (typeof TYPE_OPTIONS)[number]) => {
+    setSelectedTypeId(t.id);
+    const cat = t.backendCategory || t.id;
+    setForm((f) => ({
+      ...f,
+      category: cat,
+      property_subtype: t.subtype,
+    }));
   };
 
   const handleLocalitySelect = (locId: string) => {
@@ -151,12 +195,76 @@ export default function FreePostPropertyPage() {
     }));
   };
 
+  const movePhoto = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= uploadFiles.length) return;
+    setUploadFiles((prev) => {
+      const copy = [...prev];
+      [copy[idx], copy[target]] = [copy[target], copy[idx]];
+      return copy;
+    });
+    setPreviewUrls((prev) => {
+      const copy = [...prev];
+      [copy[idx], copy[target]] = [copy[target], copy[idx]];
+      return copy;
+    });
+  };
+
+  const validateAndNext = (currentStep: number) => {
+    setError("");
+    if (currentStep === 2) {
+      if (!form.region_id || !form.location_id) {
+        setError("Please select both a Bangalore zone and a locality.");
+        return;
+      }
+      if (!form.address.trim()) {
+        setError("Please enter the property address or landmark.");
+        return;
+      }
+    }
+    if (currentStep === 3) {
+      if (!form.price_inr || Number(form.price_inr) <= 0) {
+        setError("Please enter a valid price.");
+        return;
+      }
+      if (!form.built_up_area_sqft || Number(form.built_up_area_sqft) <= 0) {
+        setError("Please enter a valid built-up area in sq.ft.");
+        return;
+      }
+      if (!form.description.trim() || form.description.trim().length < 20) {
+        setError("Please provide a short description (at least 20 characters).");
+        return;
+      }
+    }
+    if (currentStep === 5) {
+      if (!form.owner_contact_name.trim() || !form.owner_contact_phone.trim() || !form.owner_contact_email.trim()) {
+        setError("Please fill in your name, phone number, and email so buyers/tenants can reach you.");
+        return;
+      }
+    }
+    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  };
+
+  const handleQuickAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    try {
+      if (authMode === "register") {
+        await register({ ...authForm, terms_accepted: true });
+      } else {
+        await login(authForm.email, authForm.password);
+      }
+    } catch (err: any) {
+      setError(err.message || "Authentication failed");
+    }
+  };
+
   const handlePublishFree = async () => {
+    if (submitting) return;
     setError("");
     setSubmitting(true);
     try {
       const customUrls = form.image_urls.map((u) => u.trim()).filter(Boolean);
-      // Only use uploaded files as primary if user selected files; don't inject a default placeholder ahead of them
       const initialImageUrls = uploadFiles.length > 0 ? [] : customUrls;
 
       const created = await apiFetch("/properties/free-post", {
@@ -196,14 +304,13 @@ export default function FreePostPropertyPage() {
           image_urls: initialImageUrls,
           video_url: form.video_url || null,
           owner_contact_name: form.owner_contact_name,
-          owner_contact_phone: form.owner_contact_phone || otpPhone,
+          owner_contact_phone: form.owner_contact_phone,
           owner_contact_email: form.owner_contact_email,
           preferred_contact_method: form.preferred_contact_method,
           status: "published",
         }),
       });
 
-      // Upload all user-selected local image files so they become the live property images
       for (const file of uploadFiles) {
         const fd = new FormData();
         fd.append("file", file);
@@ -214,9 +321,14 @@ export default function FreePostPropertyPage() {
         });
       }
 
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // ignore
+      }
       setPublishedProp(created);
     } catch (err: any) {
-      setError(err.message || "Failed to publish property");
+      setError(err.message || "Failed to submit property");
     } finally {
       setSubmitting(false);
     }
@@ -224,26 +336,26 @@ export default function FreePostPropertyPage() {
 
   if (publishedProp) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-blue-50 py-16">
+      <div className="min-h-screen bg-[var(--color-surface)] py-14">
         <div className="mx-auto max-w-2xl px-4">
           <div className="card-premium p-8 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-9 w-9" />
             </div>
-            <span className="mt-4 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold uppercase text-emerald-700">
-              Published FREE • Live Immediately
+            <span className="mt-4 inline-block rounded-full bg-emerald-600 px-3 py-1 text-xs font-extrabold uppercase text-white">
+              Status: {publishedProp.status || "Submitted"} • 0% Brokerage
             </span>
-            <h1 className="mt-3 text-3xl font-extrabold text-slate-900">Your Bengaluru Property Is Live!</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Property ID <strong className="font-mono text-blue-700">{publishedProp.property_code}</strong> is now live in public search and{" "}
-              <strong>{publishedProp.locality}, {publishedProp.region_name}</strong>.
+            <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">Your Property Has Been Submitted!</h1>
+            <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+              Property ID <strong className="font-mono">{publishedProp.property_code}</strong> in{" "}
+              <strong>{publishedProp.locality}, Bengaluru</strong>.
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link href={`/property/${publishedProp.slug}`} className="btn-gradient-primary">
-                <Eye className="h-4 w-4" /> View Live Listing
+                <Eye className="h-4 w-4" /> View Property
               </Link>
               <Link href="/dashboard?tab=properties" className="btn-outline-light">
-                Manage in My Dashboard
+                Manage in My Properties
               </Link>
             </div>
           </div>
@@ -253,322 +365,454 @@ export default function FreePostPropertyPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/70 py-10">
+    <div className="min-h-screen bg-[var(--color-surface)] py-10">
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3.5 py-1 text-xs font-extrabold text-emerald-800">
-            <Sparkles className="h-3.5 w-3.5" /> 100% FREE LISTING • ZERO HIDDEN FEES • INSTANT LIVE PUBLISHING
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1 text-xs font-extrabold text-white">
+            Post Your Property for Free – 0% Brokerage
           </span>
-          <h1 className="mt-3 text-3xl font-extrabold text-slate-900 sm:text-4xl">Post Your Bengaluru Property FREE</h1>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Anyone — owners, landlords, buyers, tenants, agents, or builders — can publish Bengaluru properties at ₹0 listing fee.
+          <h1 className="mt-3 text-2xl font-extrabold sm:text-4xl">
+            Post Your Property for Free – 0% Brokerage
+          </h1>
+          <p className="mt-1.5 text-sm text-[var(--color-text-muted)]">
+            Simple 7-step guided form. Connect directly with buyers and tenants in Bangalore.
           </p>
         </div>
 
-        {/* Stepper */}
-        <div className="mt-8 grid grid-cols-5 gap-2">
-          {STEPS.map((label, idx) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => setStep(idx)}
-              className={`rounded-xl px-2 py-2.5 text-center text-[11px] font-bold transition ${
-                step === idx
-                  ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow"
-                  : idx < step
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                  : "bg-white text-slate-500 border border-slate-200"
-              }`}
-            >
-              {idx + 1}. {label}
-            </button>
-          ))}
+        {/* 7-Step Progress Bar */}
+        <div className="mt-6">
+          <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--color-text-muted)]">
+            <span>Step {step + 1} of {STEPS.length}: {STEPS[step]}</span>
+            <span>{Math.round(((step + 1) / STEPS.length) * 100)}% Complete</span>
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {STEPS.map((label, idx) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStep(idx)}
+                className={`rounded-lg px-1.5 py-2 text-center text-[10px] font-bold transition sm:text-xs ${
+                  step === idx
+                    ? "btn-gradient-primary !px-1.5 !py-2"
+                    : idx < step
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                    : "border bg-[var(--color-card)] text-[var(--color-text-muted)]"
+                }`}
+                style={idx >= step && step !== idx ? { borderColor: "var(--color-border)" } : undefined}
+              >
+                <span className="hidden sm:inline">{idx + 1}. {label}</span>
+                <span className="sm:hidden">{idx + 1}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {error && <div className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-xs font-bold text-rose-600">{error}</div>}
+        {error && (
+          <div className="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+            {error}
+          </div>
+        )}
 
-        <div className="card-premium mt-6 p-6 sm:p-8">
-          {/* STEP 0: Account + Mobile OTP */}
+        <div className="card-premium mt-6 p-5 sm:p-8">
+          {/* STEP 1: Property Purpose */}
           {step === 0 && (
-            <div className="space-y-6">
-              {!user ? (
-                <form onSubmit={handleQuickAuth} className="space-y-4">
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setAuthMode("register")} className={`rounded-xl px-4 py-2 text-xs font-bold ${authMode === "register" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700"}`}>
-                      New User Registration
+            <div className="space-y-5">
+              <h2 className="text-lg font-extrabold">Step 1 – Property Purpose</h2>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {PURPOSE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = purpose === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handlePurposeSelect(opt.id)}
+                      className={`flex flex-col items-start rounded-2xl border p-4 text-left transition ${
+                        active ? "ring-2 ring-[var(--color-primary)]" : "hover:opacity-85"
+                      }`}
+                      style={{
+                        borderColor: active ? "var(--color-primary)" : "var(--color-border)",
+                        backgroundColor: active ? "var(--color-surface)" : "var(--color-card)",
+                      }}
+                    >
+                      <Icon className="h-6 w-6" style={{ color: "var(--color-primary)" }} />
+                      <p className="mt-3 text-base font-extrabold">{opt.label}</p>
+                      <p className="mt-1 text-xs text-[var(--color-text-muted)]">{opt.desc}</p>
                     </button>
-                    <button type="button" onClick={() => setAuthMode("login")} className={`rounded-xl px-4 py-2 text-xs font-bold ${authMode === "login" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700"}`}>
-                      Existing User Sign In
-                    </button>
-                  </div>
-                  {authMode === "register" && (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <input required placeholder="Full Name" value={authForm.full_name} onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })} className="input-premium" />
-                      <input required placeholder="Mobile Number (+91...)" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} className="input-premium" />
-                    </div>
-                  )}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <input required type="email" placeholder="Email Address" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} className="input-premium" />
-                    <input required type="password" minLength={8} placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} className="input-premium" />
-                  </div>
-                  <button type="submit" className="btn-gradient-primary">
-                    {authMode === "register" ? "Create Free Account & Continue" : "Sign In & Continue"}
-                  </button>
-                </form>
-              ) : (
-                <div className="space-y-4">
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs font-semibold text-emerald-800">
-                    Signed in as <strong>{user.full_name}</strong> ({user.email} • {user.role_display})
-                  </div>
-
-                  <div className="space-y-3">
-                    <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                      <Smartphone className="h-4 w-4 text-blue-600" /> Mobile Number OTP Verification
-                    </h2>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        placeholder="Mobile Number (+9198...)"
-                        value={otpPhone}
-                        onChange={(e) => setOtpPhone(e.target.value)}
-                        className="input-premium !w-64"
-                      />
-                      <button type="button" onClick={handleSendOtp} className="btn-outline-light">
-                        Send OTP
-                      </button>
-                    </div>
-                    {devOtpHint && (
-                      <p className="text-xs font-semibold text-blue-700">
-                        Dev/Test OTP Preview: <code className="rounded bg-blue-50 px-2 py-0.5 font-mono font-bold">{devOtpHint}</code>
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        placeholder="Enter 6-digit OTP"
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value)}
-                        className="input-premium !w-48"
-                      />
-                      <button type="button" onClick={handleVerifyOtp} className="btn-gradient-emerald">
-                        Verify OTP &amp; Next
-                      </button>
-                      {otpVerified && <span className="self-center text-xs font-bold text-emerald-600">✓ Verified</span>}
-                    </div>
-                  </div>
+                  );
+                })}
+              </div>
+              {purpose === "commercial" && (
+                <div className="flex gap-3 text-xs font-bold">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={form.listing_type === "buy"}
+                      onChange={() => setForm({ ...form, listing_type: "buy" })}
+                    />
+                    For Sale
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={form.listing_type === "rent"}
+                      onChange={() => setForm({ ...form, listing_type: "rent" })}
+                    />
+                    For Rent / Lease
+                  </label>
                 </div>
               )}
+              <div className="flex justify-end pt-2">
+                <button type="button" onClick={() => validateAndNext(0)} className="btn-gradient-primary">
+                  Next: Property Type <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           )}
 
-          {/* STEP 1: Category & Details */}
+          {/* STEP 2: Property Type */}
           {step === 1 && (
+            <div className="space-y-5">
+              <h2 className="text-lg font-extrabold">Step 2 – Property Type</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {TYPE_OPTIONS.map((t) => {
+                  const active = selectedTypeId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleTypeSelect(t)}
+                      className={`rounded-2xl border p-4 text-left text-sm font-extrabold transition ${
+                        active ? "ring-2 ring-[var(--color-primary)]" : "hover:opacity-85"
+                      }`}
+                      style={{
+                        borderColor: active ? "var(--color-primary)" : "var(--color-border)",
+                        backgroundColor: active ? "var(--color-surface)" : "var(--color-card)",
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex justify-between pt-2">
+                <button type="button" onClick={() => setStep(0)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => validateAndNext(1)} className="btn-gradient-primary">
+                  Next: Location <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Property Location */}
+          {step === 2 && (
             <div className="space-y-4">
-              <h2 className="text-lg font-bold text-slate-900">Property Category &amp; Specifications</h2>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold">
+                <MapPin className="h-5 w-5" style={{ color: "var(--color-primary)" }} /> Step 3 – Property Location
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Listing Category</label>
-                  <select value={form.listing_type} onChange={(e) => setForm({ ...form, listing_type: e.target.value })} className="input-premium mt-1">
-                    <option value="buy">Sell Property</option>
-                    <option value="rent">Rent Property</option>
-                    <option value="pg">PG / Co-Living</option>
-                    <option value="flatmate">Flatmate</option>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">City</label>
+                  <input value="Bengaluru (Bangalore)" disabled className="input-premium mt-1 opacity-75" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Bangalore Zone *</label>
+                  <select
+                    required
+                    value={form.region_id}
+                    onChange={(e) => setForm({ ...form, region_id: e.target.value, location_id: "", locality: "" })}
+                    className="input-premium mt-1"
+                  >
+                    <option value="">Select Zone...</option>
+                    {regions.map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Property Type</label>
-                  <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value, property_subtype: e.target.value })} className="input-premium mt-1">
-                    <option value="apartment">Apartment / Flat</option>
-                    <option value="villa">Villa</option>
-                    <option value="independent_house">Independent House</option>
-                    <option value="plot">Residential Plot</option>
-                    <option value="commercial">Commercial Office / Shop / Warehouse</option>
-                    <option value="pg_coliving">PG / Co-Living</option>
-                    <option value="flatmate">Shared Flatmate Room</option>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Area / Locality *</label>
+                  <select
+                    required
+                    disabled={!form.region_id}
+                    value={form.location_id}
+                    onChange={(e) => handleLocalitySelect(e.target.value)}
+                    className="input-premium mt-1 disabled:opacity-60"
+                  >
+                    <option value="">{form.region_id ? "Select Locality..." : "Select Zone First"}</option>
+                    {localities.map((l) => (
+                      <option key={l.id} value={l.id}>{l.locality} ({l.pincode})</option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">
-                    {form.listing_type === "buy" ? "Expected Sale Price (₹ INR)" : "Expected Monthly Rent (₹ INR)"}
-                  </label>
-                  <input required type="number" value={form.price_inr} onChange={(e) => setForm({ ...form, price_inr: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">PIN Code</label>
+                  <input
+                    value={form.pincode}
+                    onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+                    className="input-premium mt-1"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Complete Address / Landmark *</label>
+                  <input
+                    required
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    placeholder="House / Flat No., Street, Landmark"
+                    className="input-premium mt-1"
+                  />
                 </div>
               </div>
+              <div className="flex justify-between pt-2">
+                <button type="button" onClick={() => setStep(1)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => validateAndNext(2)} className="btn-gradient-primary">
+                  Next: Property Details <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
-              <input required placeholder="Property Title (e.g. Spacious 3 BHK Owner Flat near Whitefield Metro)" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="input-premium" />
-              <textarea required rows={3} placeholder="Describe your property (minimum 20 characters)..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="input-premium" />
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {/* STEP 4: Property Details */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">Step 4 – Property Details</h2>
+              <div>
+                <label className="text-xs font-semibold text-[var(--color-text-muted)]">Property Title (optional — auto-generated if left blank)</label>
+                <input
+                  placeholder="e.g. Spacious 3 BHK Owner Flat in Whitefield"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="input-premium mt-1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Bedrooms</label>
-                  <input type="number" value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Bedrooms</label>
+                  <input type="number" min={0} value={form.bedrooms} onChange={(e) => setForm({ ...form, bedrooms: e.target.value })} className="input-premium mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Bathrooms</label>
-                  <input type="number" value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Bathrooms</label>
+                  <input type="number" min={0} value={form.bathrooms} onChange={(e) => setForm({ ...form, bathrooms: e.target.value })} className="input-premium mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Built-up (sq.ft)</label>
-                  <input type="number" value={form.built_up_area_sqft} onChange={(e) => setForm({ ...form, built_up_area_sqft: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Built-up Area (sq.ft) *</label>
+                  <input required type="number" min={1} value={form.built_up_area_sqft} onChange={(e) => setForm({ ...form, built_up_area_sqft: e.target.value })} className="input-premium mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Furnishing</label>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Property Age (years)</label>
+                  <input type="number" min={0} value={form.property_age_years} onChange={(e) => setForm({ ...form, property_age_years: e.target.value })} className="input-premium mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Furnishing</label>
                   <select value={form.furnishing_status} onChange={(e) => setForm({ ...form, furnishing_status: e.target.value })} className="input-premium mt-1">
                     <option value="semi_furnished">Semi Furnished</option>
                     <option value="fully_furnished">Fully Furnished</option>
                     <option value="unfurnished">Unfurnished</option>
                   </select>
                 </div>
-              </div>
-
-              {user?.role !== "agent" && (
-                <label className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800 cursor-pointer">
-                  <input type="checkbox" checked={form.is_zero_brokerage} onChange={(e) => setForm({ ...form, is_zero_brokerage: e.target.checked })} />
-                  Direct Owner Listing — Eligible for Zero Brokerage Badge (0% Brokerage)
-                </label>
-              )}
-
-              <div className="flex justify-between pt-3">
-                <button type="button" onClick={() => setStep(0)} className="btn-outline-light"><ArrowLeft className="h-4 w-4" /> Back</button>
-                <button type="button" onClick={() => setStep(2)} className="btn-gradient-primary">Next: Location <ArrowRight className="h-4 w-4" /></button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 2: Bengaluru Location */}
-          {step === 2 && (
-            <div className="space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-                <MapPin className="h-5 w-5 text-blue-600" /> Bengaluru Location Details
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">State</label>
-                  <input value="Karnataka" disabled className="input-premium mt-1 bg-slate-100" />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">City</label>
-                  <input value="Bengaluru" disabled className="input-premium mt-1 bg-slate-100" />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">Bengaluru Region *</label>
-                  <select required value={form.region_id} onChange={(e) => setForm({ ...form, region_id: e.target.value, location_id: "", locality: "" })} className="input-premium mt-1">
-                    <option value="">Select Region...</option>
-                    {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">Locality *</label>
-                  <select required disabled={!form.region_id} value={form.location_id} onChange={(e) => handleLocalitySelect(e.target.value)} className="input-premium mt-1 disabled:bg-slate-100">
-                    <option value="">{form.region_id ? "Select Locality..." : "Select Region First"}</option>
-                    {localities.map((l) => <option key={l.id} value={l.id}>{l.locality} ({l.pincode})</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">PIN Code *</label>
-                  <input required value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} className="input-premium mt-1" />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-600">Complete Property Address *</label>
-                  <input required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Flat/Plot No., Street, Landmark" className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">
+                    {form.listing_type === "rent" ? "Monthly Rent (₹) *" : "Expected Price (₹) *"}
+                  </label>
+                  <input required type="number" min={1} value={form.price_inr} onChange={(e) => setForm({ ...form, price_inr: e.target.value })} className="input-premium mt-1" />
                 </div>
               </div>
-              <div className="flex justify-between pt-3">
-                <button type="button" onClick={() => setStep(1)} className="btn-outline-light"><ArrowLeft className="h-4 w-4" /> Back</button>
-                <button type="button" onClick={() => setStep(3)} className="btn-gradient-primary">Next: Media &amp; Contact <ArrowRight className="h-4 w-4" /></button>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: Media & Contact */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
-                <Upload className="h-5 w-5 text-purple-600" /> Photos, Video &amp; Owner Contact
-              </h2>
               <div>
-                <label className="text-xs font-semibold text-slate-600">Upload Property Photos (JPG/PNG/WEBP — select one or multiple)</label>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  onChange={(e) => {
-                    const files = Array.from(e.target.files || []);
-                    if (files.length === 0) return;
-                    setUploadFiles((prev) => [...prev, ...files]);
-                    setPreviewUrls((prev) => [...prev, ...files.map((f) => URL.createObjectURL(f))]);
-                  }}
+                <label className="text-xs font-semibold text-[var(--color-text-muted)]">Description (minimum 20 characters) *</label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Describe your property, nearby metro/schools, natural light, etc..."
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
                   className="input-premium mt-1"
                 />
-                {previewUrls.length > 0 && (
-                  <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-5">
-                    {previewUrls.map((src, idx) => (
-                      <div key={idx} className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                        <img src={src} alt={`Selected ${idx + 1}`} className="h-20 w-full object-cover" />
-                        {idx === 0 && (
-                          <span className="absolute left-1 top-1 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                            Primary
-                          </span>
-                        )}
+              </div>
+              <div className="flex justify-between pt-2">
+                <button type="button" onClick={() => setStep(2)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => validateAndNext(3)} className="btn-gradient-primary">
+                  Next: Upload Photos <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 5: Upload Photos */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold">
+                <Upload className="h-5 w-5" style={{ color: "var(--color-primary)" }} /> Step 5 – Upload Photos
+              </h2>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Upload multiple property photos. The first photo becomes the cover image. Use arrows to reorder.
+              </p>
+              <input
+                type="file"
+                multiple
+                accept="image/*"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  if (files.length === 0) return;
+                  setUploadFiles((prev) => [...prev, ...files]);
+                  setPreviewUrls((prev) => [...prev, ...files.map((f) => URL.createObjectURL(f))]);
+                }}
+                className="input-premium"
+              />
+              {previewUrls.length > 0 && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {previewUrls.map((src, idx) => (
+                    <div key={idx} className="relative overflow-hidden rounded-xl border p-1.5" style={{ borderColor: "var(--color-border)" }}>
+                      <img src={src} alt={`Property photo ${idx + 1}`} className="h-24 w-full rounded-lg object-cover" />
+                      {idx === 0 && (
+                        <span className="absolute left-2.5 top-2.5 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          Cover
+                        </span>
+                      )}
+                      <div className="mt-1.5 flex items-center justify-between gap-1">
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => movePhoto(idx, -1)}
+                            aria-label="Move photo left"
+                            className="rounded border px-1.5 py-0.5 text-xs disabled:opacity-30"
+                          >
+                            <ChevronLeft className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === previewUrls.length - 1}
+                            onClick={() => movePhoto(idx, 1)}
+                            aria-label="Move photo right"
+                            className="rounded border px-1.5 py-0.5 text-xs disabled:opacity-30"
+                          >
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
                             setUploadFiles((p) => p.filter((_, i) => i !== idx));
                             setPreviewUrls((p) => p.filter((_, i) => i !== idx));
                           }}
-                          className="absolute right-1 top-1 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white"
+                          className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white"
                         >
-                          ×
+                          Remove
                         </button>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <input placeholder="Or Paste Image URL (optional)" value={form.image_urls[0]} onChange={(e) => setForm({ ...form, image_urls: [e.target.value] })} className="input-premium" />
-                <input placeholder="Property Video URL (MP4 / YouTube, optional)" value={form.video_url} onChange={(e) => setForm({ ...form, video_url: e.target.value })} className="input-premium" />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-3 pt-2">
-                <input required placeholder="Owner / Contact Name" value={form.owner_contact_name} onChange={(e) => setForm({ ...form, owner_contact_name: e.target.value })} className="input-premium" />
-                <input required placeholder="Mobile Number" value={form.owner_contact_phone} onChange={(e) => setForm({ ...form, owner_contact_phone: e.target.value })} className="input-premium" />
-                <input required type="email" placeholder="Contact Email" value={form.owner_contact_email} onChange={(e) => setForm({ ...form, owner_contact_email: e.target.value })} className="input-premium" />
-              </div>
-              <div className="flex justify-between pt-3">
-                <button type="button" onClick={() => setStep(2)} className="btn-outline-light"><ArrowLeft className="h-4 w-4" /> Back</button>
-                <button type="button" onClick={() => setStep(4)} className="btn-gradient-primary">Preview Listing <Eye className="h-4 w-4" /></button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-between pt-2">
+                <button type="button" onClick={() => setStep(3)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => validateAndNext(4)} className="btn-gradient-primary">
+                  Next: Contact Info <ArrowRight className="h-4 w-4" />
+                </button>
               </div>
             </div>
           )}
 
-          {/* STEP 4: Preview & Submit FREE */}
-          {step === 4 && (
-            <div className="space-y-5">
-              <h2 className="text-lg font-bold text-slate-900">Preview Your Free Listing</h2>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-bold uppercase text-white">{form.listing_type}</span>
-                  {form.is_zero_brokerage && <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">Zero Brokerage</span>}
-                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">Live Immediately • Free Listing</span>
+          {/* STEP 6: Contact Information */}
+          {step === 5 && (
+            <div className="space-y-4">
+              <h2 className="text-lg font-extrabold">Step 6 – Contact Information</h2>
+              {!user && (
+                <div className="rounded-2xl border p-4 space-y-3" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                  <p className="text-xs font-bold">Sign in or create a free account to manage your listing later:</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setAuthMode("register")} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${authMode === "register" ? "bg-blue-600 text-white" : "border"}`}>
+                      New Account
+                    </button>
+                    <button type="button" onClick={() => setAuthMode("login")} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${authMode === "login" ? "bg-blue-600 text-white" : "border"}`}>
+                      Login
+                    </button>
+                  </div>
+                  <form onSubmit={handleQuickAuth} className="grid gap-2.5 sm:grid-cols-2">
+                    {authMode === "register" && (
+                      <>
+                        <input required placeholder="Full Name" value={authForm.full_name} onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })} className="input-premium" />
+                        <input required placeholder="Mobile (+91...)" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} className="input-premium" />
+                      </>
+                    )}
+                    <input required type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} className="input-premium" />
+                    <input required type="password" minLength={8} placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} className="input-premium" />
+                    <div className="sm:col-span-2">
+                      <button type="submit" className="btn-gradient-primary !py-2 text-xs">
+                        {authMode === "register" ? "Create Account & Autofill" : "Login & Autofill"}
+                      </button>
+                    </div>
+                  </form>
                 </div>
-                <p className="text-xl font-extrabold text-slate-900">{form.title || "(Untitled Property)"}</p>
-                <p className="font-bold text-blue-700">{formatINR(Number(form.price_inr) || 0)}</p>
-                <p className="text-xs text-slate-600">
-                  {form.locality}, Bengaluru ({form.pincode}) • {form.bedrooms} BHK • {form.built_up_area_sqft} sq.ft • {form.furnishing_status.replace("_", " ")}
-                </p>
-                <p className="text-xs text-slate-600">{form.description}</p>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Contact Name *</label>
+                  <input required value={form.owner_contact_name} onChange={(e) => setForm({ ...form, owner_contact_name: e.target.value })} className="input-premium mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Mobile Number *</label>
+                  <input required value={form.owner_contact_phone} onChange={(e) => setForm({ ...form, owner_contact_phone: e.target.value })} className="input-premium mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Email Address *</label>
+                  <input required type="email" value={form.owner_contact_email} onChange={(e) => setForm({ ...form, owner_contact_email: e.target.value })} className="input-premium mt-1" />
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs font-semibold text-emerald-800">
+              <div className="flex justify-between pt-2">
+                <button type="button" onClick={() => setStep(4)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => validateAndNext(5)} className="btn-gradient-primary">
+                  Preview Listing <Eye className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 7: Preview & Submit */}
+          {step === 6 && (
+            <div className="space-y-5">
+              <h2 className="text-lg font-extrabold">Step 7 – Preview and Submit</h2>
+              <div className="rounded-2xl border p-5 space-y-2 text-sm" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-xs font-bold uppercase text-white">{form.listing_type}</span>
+                  <span className="rounded-full border px-2.5 py-0.5 text-xs font-bold capitalize">{form.category.replace("_", " ")}</span>
+                  {form.is_zero_brokerage && <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">0% Brokerage</span>}
+                </div>
+                <p className="text-xl font-extrabold">{form.title || `${form.bedrooms} BHK ${form.category.replace("_", " ")} in ${form.locality}`}</p>
+                <p className="font-extrabold" style={{ color: "var(--color-primary)" }}>{formatINR(Number(form.price_inr) || 0)}</p>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {form.locality}, Bengaluru ({form.pincode}) • {form.bedrooms} BHK • {form.bathrooms} Bath • {form.built_up_area_sqft} sq.ft • {form.furnishing_status.replace("_", " ")}
+                </p>
+                <p className="text-xs text-[var(--color-text-muted)]">{form.description}</p>
+                <p className="text-xs font-semibold">Photos attached: {uploadFiles.length}</p>
+              </div>
+
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Listing Fee: <strong>₹0 (100% FREE)</strong>. Your property will go live immediately upon submission. By publishing, you agree to our{" "}
+                  <strong>Post Your Property for Free – 0% Brokerage</strong>. By submitting, you agree to our{" "}
                   <Link href="/terms-and-conditions" target="_blank" className="underline font-bold">Terms and Conditions</Link>.
                 </span>
               </div>
 
               <div className="flex justify-between pt-2">
-                <button type="button" onClick={() => setStep(3)} className="btn-outline-light"><ArrowLeft className="h-4 w-4" /> Edit</button>
-                <button type="button" disabled={submitting} onClick={handlePublishFree} className="btn-gradient-emerald px-8 py-3 text-sm font-extrabold">
-                  {submitting ? "Publishing..." : "Publish Property FREE Now →"}
+                <button type="button" onClick={() => setStep(5)} className="btn-outline-light">
+                  <ArrowLeft className="h-4 w-4" /> Edit
+                </button>
+                <button type="button" disabled={submitting} onClick={handlePublishFree} className="btn-gradient-emerald px-8 py-3 text-sm font-extrabold disabled:opacity-50">
+                  {submitting ? "Submitting..." : "Submit Property Free →"}
                 </button>
               </div>
             </div>

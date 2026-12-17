@@ -119,7 +119,7 @@ export default function PropertyCard({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 to-transparent" />
 
         {/* Top Badges */}
-        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+        <div className="absolute left-3 right-20 top-3 flex flex-wrap gap-1.5">
           <span
             className="rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow"
             style={{ backgroundImage: "linear-gradient(135deg, var(--color-btn-from), var(--color-btn-via))" }}
@@ -144,11 +144,7 @@ export default function PropertyCard({
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
               <ShieldCheck className="h-3 w-3" /> Verified
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/95 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm">
-              <CheckCircle2 className="h-3 w-3" /> Live Listing
-            </span>
-          )}
+          ) : null}
         </div>
 
         {/* Action buttons */}
@@ -248,21 +244,38 @@ export default function PropertyCard({
             <span className="inline-flex items-center gap-1">
               <Maximize2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {property.built_up_area_sqft.toLocaleString("en-IN")} sq.ft
             </span>
+            {property.furnishing_status && (
+              <span className="capitalize">
+                {property.furnishing_status.replace(/_/g, " ")}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between pt-2">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
           <span className="inline-flex items-center gap-1 text-xs font-medium capitalize" style={{ color: "var(--color-text-muted)" }}>
             {property.is_luxury && <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />}
             {categoryLabel}
           </span>
-          <Link
-            href={`/property/${property.slug}`}
-            className="text-xs font-extrabold transition hover:underline"
-            style={{ color: "var(--color-primary)" }}
-          >
-            View Details →
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/property/${property.slug}#contact-owner`}
+              className="rounded-lg border px-2.5 py-1.5 text-xs font-bold transition hover:opacity-85"
+              style={{
+                borderColor: "var(--color-border)",
+                backgroundColor: "var(--color-surface)",
+                color: "var(--color-text)",
+              }}
+            >
+              Contact Owner
+            </Link>
+            <Link
+              href={`/property/${property.slug}`}
+              className="btn-gradient-primary !px-3 !py-1.5 text-xs font-bold"
+            >
+              View Details
+            </Link>
+          </div>
         </div>
       </div>
     </div>

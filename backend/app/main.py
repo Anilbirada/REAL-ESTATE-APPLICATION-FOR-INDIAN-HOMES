@@ -37,11 +37,17 @@ def _bootstrap_vercel_db() -> None:
         if db_file.exists() and db_file.stat().st_size > 4096:
             return
     else:
-        # For external PostgreSQL: skip seeding if roles already exist
+        # For external PostgreSQL: skip full seeding if roles already exist,
+        # but ensure expanded Bengaluru localities (109) are present
         try:
             with SessionLocal() as db:
                 count = db.execute(text("SELECT COUNT(*) FROM roles")).scalar()
                 if count and count > 0:
+                    loc_count = db.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
+                    if loc_count < 100:
+                        from app.db.bengaluru_seed import seed_bengaluru_ecosystem
+                        seed_bengaluru_ecosystem(db)
+                        db.commit()
                     return
         except Exception:
             # Table doesn't exist yet — proceed to create tables & seed once

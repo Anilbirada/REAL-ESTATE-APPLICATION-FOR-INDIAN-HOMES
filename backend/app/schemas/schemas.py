@@ -8,6 +8,7 @@ class UserRegister(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=150)
     phone: Optional[str] = Field(default=None, max_length=20)
+    country_code: str = Field(default="+91", max_length=8)
     password: str = Field(min_length=8, max_length=128)
     role: str = Field(default="buyer")  # buyer, owner, agent, builder, tenant
     terms_accepted: bool = True

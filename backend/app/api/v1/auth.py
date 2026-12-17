@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import re
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
@@ -11,6 +12,7 @@ from app.core.security import (
     verify_password,
     normalize_email,
     normalize_phone,
+    is_valid_mobile_number,
     phone_lookup_variants,
     create_access_token,
     create_refresh_token,
@@ -76,7 +78,14 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         )
 
     norm_email = normalize_email(payload.email)
-    norm_phone = normalize_phone(payload.phone)
+    norm_phone = None
+    if payload.phone and payload.phone.strip():
+        if not is_valid_mobile_number(payload.phone, payload.country_code):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter a valid 10-digit Indian mobile number or valid international number.",
+            )
+        norm_phone = normalize_phone(payload.phone, payload.country_code)
 
     existing_email = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email))
     existing_phone = None
@@ -184,10 +193,13 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     user = None
     if "@" in raw_identifier:
         norm_email = normalize_email(raw_identifier)
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", norm_email):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid email address")
         user = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email, User.deleted_at.is_(None)))
     else:
-        combined_phone = raw_identifier if raw_identifier.startswith("+") else f"{payload.country_code.strip()}{raw_identifier}"
-        norm_phone = normalize_phone(combined_phone) or normalize_phone(raw_identifier)
+        if not is_valid_mobile_number(raw_identifier, payload.country_code):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid mobile number")
+        norm_phone = normalize_phone(raw_identifier, payload.country_code)
         if not norm_phone:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid mobile number")
         variants = phone_lookup_variants(norm_phone)
@@ -438,9 +450,10 @@ def verify_mobile_otp(phone: str, otp_code: str, db: Session = Depends(get_db)):
 
 def _resolve_phone_input(phone: str, country_code: str = "+91") -> str:
     raw = (phone or "").strip()
-    combined = raw if raw.startswith("+") else f"{country_code.strip()}{raw}"
-    norm = normalize_phone(combined) or normalize_phone(raw)
-    if not norm or len(norm) < 10:
+    if not is_valid_mobile_number(raw, country_code):
+        raise HTTPException(status_code=400, detail="Please enter a valid mobile number")
+    norm = normalize_phone(raw, country_code)
+    if not norm:
         raise HTTPException(status_code=400, detail="Please enter a valid mobile number")
     return norm
 

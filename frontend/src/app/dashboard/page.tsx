@@ -36,22 +36,32 @@ function DashboardInner() {
   const canManageListings = true; // Anyone can post & manage their own free properties
   const canManageAds = ["super_admin", "admin", "advertiser"].includes(role);
 
-  const tabs = [
-    ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
-    ...(canManageListings ? [{ id: "properties", label: "Properties", icon: Building2 }] : []),
-    ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
-    { id: "visits", label: "Site Visits", icon: CalendarCheck },
-    { id: "bookings", label: "Bookings & Finance", icon: CreditCard },
-    { id: "rentals", label: "Rental Management", icon: KeyRound },
-    { id: "documents", label: "Documents Vault", icon: FileText },
-    { id: "wishlist", label: "Wishlist", icon: Heart },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
-    ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
-    ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
-    ...(isAdmin ? [{ id: "site_settings", label: "Website Settings", icon: Settings }] : []),
-    { id: "theme", label: "Theme & Appearance", icon: Palette },
-  ];
+  const tabs = isStaff || hasCrm || canManageAds
+    ? [
+        ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
+        { id: "properties", label: "My Properties", icon: Building2 },
+        ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
+        { id: "visits", label: "Site Visits", icon: CalendarCheck },
+        { id: "bookings", label: "Bookings & Finance", icon: CreditCard },
+        { id: "rentals", label: "Rental Management", icon: KeyRound },
+        { id: "documents", label: "Documents Vault", icon: FileText },
+        { id: "wishlist", label: "My Wishlist", icon: Heart },
+        { id: "notifications", label: "Notifications", icon: Bell },
+        ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
+        ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
+        ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
+        ...(isAdmin ? [{ id: "site_settings", label: "Website Settings", icon: Settings }] : []),
+        { id: "profile", label: "My Profile", icon: Users },
+        { id: "theme", label: "Account Settings", icon: Palette },
+      ]
+    : [
+        { id: "properties", label: "My Properties", icon: Building2 },
+        { id: "wishlist", label: "My Wishlist", icon: Heart },
+        { id: "visits", label: "My Enquiries", icon: CalendarCheck },
+        { id: "notifications", label: "Notifications", icon: Bell },
+        { id: "profile", label: "My Profile", icon: Users },
+        { id: "theme", label: "Account Settings", icon: Palette },
+      ];
 
   const [activeTab, setActiveTab] = useState<string>(requestedTab || (isStaff ? "analytics" : canManageListings ? "properties" : "wishlist"));
 
@@ -127,10 +137,33 @@ function DashboardInner() {
             {activeTab === "locations" && <LocationManagementTab />}
             {activeTab === "users" && <AdminUsersTab />}
             {activeTab === "site_settings" && isAdmin && <SiteSettingsTab />}
+            {activeTab === "profile" && (
+              <div className="card-premium p-6 space-y-4">
+                <h2 className="text-xl font-extrabold text-[var(--color-text)]">My Profile</h2>
+                <div className="grid gap-4 sm:grid-cols-2 text-sm">
+                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Full Name</p>
+                    <p className="mt-1 font-bold">{user.full_name}</p>
+                  </div>
+                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Account Role</p>
+                    <p className="mt-1 font-bold">{user.role_display}</p>
+                  </div>
+                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Email Address</p>
+                    <p className="mt-1 font-bold">{user.email}</p>
+                  </div>
+                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Mobile Number</p>
+                    <p className="mt-1 font-bold">{user.phone || "Not provided"}</p>
+                  </div>
+                </div>
+              </div>
+            )}
             {activeTab === "theme" && (
               <div className="card-premium p-6 space-y-5">
                 <div>
-                  <h2 className="text-xl font-extrabold text-[var(--color-text)]">Theme Configuration</h2>
+                  <h2 className="text-xl font-extrabold text-[var(--color-text)]">Account Settings &amp; Theme</h2>
                   <p className="mt-1 text-sm text-[var(--color-text-muted)]">
                     Switch between the four official INDIAN HOMES themes. Changes apply immediately across all public pages, property listings, forms, and dashboards.
                   </p>

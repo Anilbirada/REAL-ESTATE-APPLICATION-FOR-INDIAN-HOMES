@@ -51,6 +51,7 @@ export function PropertiesExplorer({
 
   const [page, setPage] = useState(1);
   const [viewMode, setViewMode] = useState<"grid" | "list" | "map">("grid");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedMapProp, setSelectedMapProp] = useState<PropertySummary | null>(null);
   const [data, setData] = useState<{ items: PropertySummary[]; total: number; total_pages: number }>({
     items: [],
@@ -59,6 +60,7 @@ export function PropertiesExplorer({
   });
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [localities, setLocalities] = useState<BengaluruLocality[]>([]);
+  const [localitySearch, setLocalitySearch] = useState("");
   const [loading, setLoading] = useState(true);
   const requestIdRef = useRef(0);
 
@@ -161,6 +163,7 @@ export function PropertiesExplorer({
   };
 
   const clearFilters = () => {
+    setLocalitySearch("");
     setFilters({
       q: "", region_slug: "", locality_slug: "", localities: "", listing_type: "",
       property_group: "", category: "", min_price: "", max_price: "", bedrooms: "",
@@ -170,6 +173,15 @@ export function PropertiesExplorer({
     setPage(1);
     router.push("/properties");
   };
+
+  const filteredSidebarLocalities = localitySearch.trim()
+    ? localities.filter(
+        (l) =>
+          l.locality.toLowerCase().includes(localitySearch.trim().toLowerCase()) ||
+          l.pincode.includes(localitySearch.trim()) ||
+          l.region_name.toLowerCase().includes(localitySearch.trim().toLowerCase())
+      )
+    : localities;
 
   const activeRegionObj = regions.find((r) => r.slug === filters.region_slug);
   const activeLocalityObj = localities.find((l) => l.slug === filters.locality_slug);
@@ -195,6 +207,9 @@ export function PropertiesExplorer({
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 Showing <span className="font-bold text-blue-700">{data.total}</span> matching Bengaluru properties
+                <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                  0% Brokerage on Direct Owner Listings
+                </span>
               </p>
 
               {/* Prominent Theme-Aware Category Filter Bar: ALL / BUY / RENT / COMMERCIAL */}
@@ -256,15 +271,14 @@ export function PropertiesExplorer({
 
             <div className="flex flex-wrap items-center gap-2">
               <select
+                aria-label="Sort properties"
                 value={filters.sort_by}
                 onChange={(e) => { setFilters({ ...filters, sort_by: e.target.value }); setPage(1); }}
                 className="input-premium !w-auto"
               >
-                <option value="newest">Sort: Newest</option>
+                <option value="newest">Newest First</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
-                <option value="popularity">Sort: Popularity</option>
-                <option value="relevance">Sort: Relevance</option>
               </select>
 
               <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
@@ -289,10 +303,24 @@ export function PropertiesExplorer({
         </div>
       </div>
 
-      <div className="mx-auto mt-8 max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto mt-6 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-4 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((o) => !o)}
+            className="btn-outline-light w-full justify-between"
+          >
+            <span className="inline-flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4" />
+              {mobileFiltersOpen ? "Hide Filters" : "Filter Properties (Location, Budget, BHK)"}
+            </span>
+            <span className="text-xs font-bold">{mobileFiltersOpen ? "▲" : "▼"}</span>
+          </button>
+        </div>
+
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Filters Sidebar — Bengaluru Only */}
-          <aside className="lg:col-span-3">
+          <aside className={`lg:col-span-3 ${mobileFiltersOpen ? "block" : "hidden lg:block"}`}>
             <div className="card-premium sticky top-24 p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
@@ -320,40 +348,51 @@ export function PropertiesExplorer({
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">Bengaluru Region</label>
+                <label htmlFor="filter-region" className="text-xs font-semibold text-slate-600">Bengaluru Zone</label>
                 <select
+                  id="filter-region"
                   value={filters.region_slug}
                   onChange={(e) => {
+                    setLocalitySearch("");
                     setFilters({ ...filters, region_slug: e.target.value, locality_slug: "", localities: "" });
                     setPage(1);
                   }}
                   className="input-premium mt-1"
                 >
-                  <option value="">All 5 Regions</option>
+                  <option value="">All Bengaluru (All 5 Zones)</option>
                   {regions.map((r) => (
                     <option key={r.id} value={r.slug}>
-                      {r.name} ({r.property_count})
+                      {r.name} ({r.locality_count || 0} areas • {r.property_count})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600">
-                  Locality ({localities.length} available)
+                <label htmlFor="filter-locality-search" className="text-xs font-semibold text-slate-600">
+                  Locality ({filteredSidebarLocalities.length} available)
                 </label>
+                <input
+                  id="filter-locality-search"
+                  type="text"
+                  value={localitySearch}
+                  onChange={(e) => setLocalitySearch(e.target.value)}
+                  placeholder="Type to filter localities..."
+                  className="input-premium mt-1 mb-1.5 text-xs"
+                />
                 <select
+                  aria-label="Select Locality"
                   value={filters.locality_slug}
                   onChange={(e) => {
                     setFilters({ ...filters, locality_slug: e.target.value, localities: "" });
                     setPage(1);
                   }}
-                  className="input-premium mt-1"
+                  className="input-premium"
                 >
                   <option value="">All Localities</option>
-                  {localities.map((l) => (
+                  {filteredSidebarLocalities.map((l) => (
                     <option key={l.id} value={l.slug}>
-                      {l.locality} {l.is_peripheral ? "(Peripheral)" : ""} ({l.property_count})
+                      {l.locality}{!filters.region_slug ? ` (${l.region_name})` : ""}{l.is_peripheral ? " [Peripheral]" : ""} ({l.property_count})
                     </option>
                   ))}
                 </select>

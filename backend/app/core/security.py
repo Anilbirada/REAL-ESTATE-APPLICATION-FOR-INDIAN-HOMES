@@ -15,10 +15,10 @@ def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
-def normalize_phone(phone: Optional[str]) -> Optional[str]:
+def normalize_phone(phone: Optional[str], country_code: Optional[str] = None) -> Optional[str]:
     """Canonical mobile number normalization (Indian +91 standard + international E.164).
-    Treats '9876543210', '+91 9876543210', '+91-9876543210', '09876543210', and '919876543210'
-    as the exact same canonical number '+919876543210'.
+    Treats '9876543210', '+91 9876543210', '+91-98765-43210', '09876543210',
+    '919876543210', and '00919876543210' as the exact same canonical number '+919876543210'.
     """
     if phone is None:
         return None
@@ -28,17 +28,53 @@ def normalize_phone(phone: Optional[str]) -> Optional[str]:
     digits = re.sub(r"\D+", "", raw)
     if not digits:
         return None
-    # 10-digit Indian mobile number (starts with 6-9)
-    if len(digits) == 10 and digits[0] in "6789":
-        return f"+91{digits}"
-    # 11-digit Indian number with leading 0 (e.g., 09876543210)
-    if len(digits) == 11 and digits[0] == "0" and digits[1] in "6789":
-        return f"+91{digits[1:]}"
-    # 12-digit Indian number with 91 prefix (e.g., 919876543210)
-    if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
+
+    cc = (country_code or "+91").strip()
+    cc_digits = re.sub(r"\D+", "", cc) or "91"
+
+    # Explicit international '+' prefix
+    if raw.startswith("+"):
+        # Handle +91 09876543210 or +91 9876543210
+        if digits.startswith("91"):
+            rest = digits[2:]
+            if len(rest) == 11 and rest[0] == "0" and rest[1] in "6789":
+                return f"+91{rest[1:]}"
+            if len(rest) == 10 and rest[0] in "6789":
+                return f"+91{rest}"
         return f"+{digits}"
-    # Generic international or landline fallback
-    return f"+{digits}" if raw.startswith("+") else digits
+
+    # 0091 prefix (international dialing format)
+    if digits.startswith("0091") and len(digits) == 14 and digits[4] in "6789":
+        return f"+91{digits[4:]}"
+
+    # Indian mobile formats (default or +91 country code)
+    if cc_digits == "91":
+        if len(digits) == 10 and digits[0] in "6789":
+            return f"+91{digits}"
+        if len(digits) == 11 and digits[0] == "0" and digits[1] in "6789":
+            return f"+91{digits[1:]}"
+        if len(digits) == 12 and digits.startswith("91") and digits[2] in "6789":
+            return f"+{digits}"
+        if country_code:
+            return f"+91{digits}"
+        return digits
+
+    # Non-India country code provided
+    if digits.startswith(cc_digits) and len(digits) > len(cc_digits) + 5:
+        return f"+{digits}"
+    return f"+{cc_digits}{digits}"
+
+
+def is_valid_mobile_number(phone: Optional[str], country_code: Optional[str] = None) -> bool:
+    """Validate normalized mobile number: +91 must be 10 digits starting with 6-9; international 8-15 digits."""
+    norm = normalize_phone(phone, country_code)
+    if not norm:
+        return False
+    if norm.startswith("+91"):
+        local = norm[3:]
+        return len(local) == 10 and local.isdigit() and local[0] in "6789"
+    digits = re.sub(r"\D+", "", norm)
+    return 8 <= len(digits) <= 15
 
 
 def phone_lookup_variants(phone: Optional[str]) -> set[str]:
