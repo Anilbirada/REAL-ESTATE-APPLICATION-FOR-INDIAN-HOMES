@@ -72,20 +72,11 @@ npm run dev
 
 ---
 
-## Demo Accounts (Password: `IndianHomes@2026`)
+## Authentication & Account Security
 
-| Role | Email |
-|---|---|
-| Super Admin | `superadmin@indianhomes.in` |
-| Admin | `admin@indianhomes.in` |
-| Property Manager | `pm@indianhomes.in` |
-| Sales Manager | `sales@indianhomes.in` |
-| Real Estate Agent | `agent.rajesh@indianhomes.in` |
-| Builder / Developer | `builder@indianhomes.in` |
-| Property Owner | `owner@indianhomes.in` |
-| Buyer | `buyer@indianhomes.in` |
-| Tenant | `tenant@indianhomes.in` |
-| Advertiser | `advertiser@indianhomes.in` |
+- **Unique Registration**: Every customer account requires a unique normalized email address and unique `+91` / E.164 mobile number enforced at frontend, API, and database constraint levels.
+- **Password Security**: Passwords are hashed using Argon2id and verified with constant-time verification.
+- **Password Recovery**: Self-service **Forgot Password** (`/forgot-password`) supports Email OTP and SMS OTP with 5-minute expiration, hashed single-use OTP storage, attempt limits, and session revocation on reset.
 
 ---
 

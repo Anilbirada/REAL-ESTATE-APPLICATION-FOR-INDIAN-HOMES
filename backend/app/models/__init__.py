@@ -30,6 +30,7 @@ from app.models.system import (
 )
 from app.models.marketplace import (
     PhoneOTP,
+    RecoveryOTP,
     PropertyReport,
     Advertisement,
     AdvertisementEvent,

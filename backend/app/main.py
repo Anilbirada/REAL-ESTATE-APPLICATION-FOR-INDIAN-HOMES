@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -14,8 +15,8 @@ app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
     description="INDIAN HOMES — Enterprise Real Estate Management & Property Marketplace API",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if settings.APP_ENV == "production" else "/docs",
+    redoc_url=None if settings.APP_ENV == "production" else "/redoc",
 )
 
 app.add_middleware(
@@ -52,6 +53,10 @@ def _bootstrap_vercel_db() -> None:
         except Exception:
             # Table doesn't exist yet — proceed to create tables & seed once
             pass
+    if settings.APP_ENV == "production" or os.environ.get("VERCEL_ENV") == "production":
+        # Production must never auto-seed demo accounts or hardcoded demo passwords
+        return
+
     try:
         from app.db.seed import seed_database
         seed_database()
@@ -60,6 +65,13 @@ def _bootstrap_vercel_db() -> None:
 
 
 _bootstrap_vercel_db()
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    if settings.APP_ENV == "production":
+        return JSONResponse(status_code=500, content={"detail": "An internal error occurred. Please try again later."})
+    raise exc
 
 
 @app.middleware("http")

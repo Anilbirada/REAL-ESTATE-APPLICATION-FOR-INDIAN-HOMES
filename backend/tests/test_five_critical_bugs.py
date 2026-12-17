@@ -199,7 +199,7 @@ def test_group_c_duplicate_email_and_mobile_normalization(client):
         },
     )
     assert d1.status_code == 409
-    assert "email" in d1.json()["detail"].lower()
+    assert "already exists" in d1.json()["detail"].lower()
 
     # 2. Uppercase + whitespace duplicate email -> 409
     d2 = client.post(
@@ -227,7 +227,7 @@ def test_group_c_duplicate_email_and_mobile_normalization(client):
             },
         )
         assert dp.status_code == 409, f"Variant {phone_variant} should have been rejected"
-        assert "mobile" in dp.json()["detail"].lower()
+        assert "already exists" in dp.json()["detail"].lower()
 
     # 4. Both email and phone duplicate -> combined message
     dboth = client.post(
@@ -241,7 +241,7 @@ def test_group_c_duplicate_email_and_mobile_normalization(client):
         },
     )
     assert dboth.status_code == 409
-    assert "both email and mobile" in dboth.json()["detail"].lower()
+    assert "already exists" in dboth.json()["detail"].lower()
 
     # 5. Concurrent duplicate registration requests -> strictly 1 succeeds, 1 gets 409
     def _attempt_race(idx: int):

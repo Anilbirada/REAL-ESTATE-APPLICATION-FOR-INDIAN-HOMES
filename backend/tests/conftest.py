@@ -26,7 +26,9 @@ def seeded_db():
 @pytest.fixture(scope="module")
 def client():
     from app.core.deps import _rate_buckets
+    from app.api.v1.auth import _login_failures
     _rate_buckets.clear()
+    _login_failures.clear()
     with TestClient(app) as c:
         yield c
 

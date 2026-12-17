@@ -19,7 +19,7 @@ def send_sms_otp(phone: str, otp_code: str, purpose: str = "password_reset") -> 
     payload = {
         "to": phone,
         "sender": settings.SMS_SENDER_ID,
-        "message": f"Your INDIAN HOMES PROPERTIES verification OTP is {otp_code}. Valid for 10 minutes. Do not share it.",
+        "message": f"Your INDIAN HOMES PROPERTIES verification OTP is {otp_code}. Valid for 5 minutes. Do not share it.",
         "purpose": purpose,
     }
     headers = {"Content-Type": "application/json"}

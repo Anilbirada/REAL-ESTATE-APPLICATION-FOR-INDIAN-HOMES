@@ -41,6 +41,16 @@ function RegisterForm() {
       setError("Please enter a valid 10-digit mobile number.");
       return;
     }
+    if (
+      form.password.length < 8 ||
+      !/[A-Z]/.test(form.password) ||
+      !/[a-z]/.test(form.password) ||
+      !/\d/.test(form.password) ||
+      !/[^A-Za-z0-9]/.test(form.password)
+    ) {
+      setError("Password must be at least 8 characters and include uppercase, lowercase, number, and special character.");
+      return;
+    }
     if (!termsAccepted) {
       setError("Please agree to the Terms and Conditions and Privacy Policy before registering.");
       return;
@@ -131,12 +141,23 @@ function RegisterForm() {
             )}
 
             {error && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-700">
                 <p>{error}</p>
-                {(error.toLowerCase().includes("already") || error.toLowerCase().includes("log in")) && (
-                  <Link href="/login" className="mt-1 inline-block font-bold underline">
-                    Go to Sign In →
-                  </Link>
+                {(error.toLowerCase().includes("already exists") || error.toLowerCase().includes("log in")) && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <Link
+                      href="/login"
+                      className="inline-flex items-center rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                    >
+                      Login
+                    </Link>
+                    <Link
+                      href="/forgot-password"
+                      className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                      Forgot Password
+                    </Link>
+                  </div>
                 )}
               </div>
             )}

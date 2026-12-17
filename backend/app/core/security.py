@@ -154,6 +154,33 @@ def generate_secure_token(length: int = 32) -> str:
     return secrets.token_urlsafe(length)
 
 
+def hash_otp(otp_code: str, target: str) -> str:
+    """Compute keyed HMAC-SHA256 hash of an OTP bound to its normalized target."""
+    key = settings.SECRET_KEY.encode("utf-8")
+    msg = f"{target.strip().lower()}|{otp_code.strip()}".encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def verify_otp_hash(otp_code: str, target: str, stored_hash: str) -> bool:
+    expected = hash_otp(otp_code, target)
+    return hmac.compare_digest(expected, stored_hash)
+
+
+def validate_password_strength(password: str) -> tuple[bool, str]:
+    """Enforce production password complexity: >=8 chars, upper, lower, digit, special char."""
+    if not password or len(password) < 8:
+        return False, "Password must be at least 8 characters long."
+    if not re.search(r"[A-Z]", password):
+        return False, "Password must include at least one uppercase letter."
+    if not re.search(r"[a-z]", password):
+        return False, "Password must include at least one lowercase letter."
+    if not re.search(r"\d", password):
+        return False, "Password must include at least one number."
+    if not re.search(r"[^A-Za-z0-9]", password):
+        return False, "Password must include at least one special character."
+    return True, ""
+
+
 def sign_payment_payload(order_id: str, payment_id: str) -> str:
     secret = (settings.RAZORPAY_KEY_SECRET or settings.SECRET_KEY).encode("utf-8")
     msg = f"{order_id}|{payment_id}".encode("utf-8")

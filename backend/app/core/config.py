@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     SMS_API_KEY: str = ""
     SMS_SENDER_ID: str = "INDHOM"
 
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "INDIAN HOMES PROPERTIES"
+    SMTP_USE_TLS: bool = True
+
+    COOKIE_SECURE: bool = False
+
     @property
     def cors_origins_list(self) -> List[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]

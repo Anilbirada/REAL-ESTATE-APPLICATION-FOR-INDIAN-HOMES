@@ -24,8 +24,8 @@ export default function AdvertisementsTab() {
   const [adForm, setAdForm] = useState({
     advertiser_name: "INDIAN HOMES Promotions",
     business_name: "",
-    mobile: "+91-9800000001",
-    email: "admin@indianhomes.in",
+    mobile: "",
+    email: "",
     title: "",
     description: "",
     category: "real_estate_projects",

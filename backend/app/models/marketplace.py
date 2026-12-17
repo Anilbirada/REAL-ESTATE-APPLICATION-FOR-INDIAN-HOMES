@@ -24,6 +24,27 @@ class PhoneOTP(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RecoveryOTP(Base):
+    """Hashed, single-use, 5-minute OTP for secure account recovery (Email & SMS)."""
+    __tablename__ = "recovery_otps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    channel: Mapped[str] = mapped_column(String(16), nullable=False, index=True)  # "email" | "sms"
+    target: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    otp_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), default="password_reset", nullable=False)
+    attempts_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    invalidated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    __table_args__ = (
+        Index("ix_recovery_otps_target_active", "target", "purpose", "is_used", "invalidated"),
+    )
+
+
 class PropertyReport(Base):
     __tablename__ = "property_reports"
 

@@ -53,6 +53,7 @@ def test_auth_register_login_refresh_profile_logout(client):
         json={
             "email": "hacker@example.com",
             "full_name": "Bad Actor",
+            "phone": "9899999998",
             "password": "StrongPassword@123",
             "role": "super_admin",
         },

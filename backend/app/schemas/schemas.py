@@ -7,7 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, ConfigDict
 class UserRegister(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=150)
-    phone: Optional[str] = Field(default=None, max_length=20)
+    phone: str = Field(min_length=1, max_length=20)
     country_code: str = Field(default="+91", max_length=8)
     password: str = Field(min_length=8, max_length=128)
     role: str = Field(default="buyer")  # buyer, owner, agent, builder, tenant
@@ -24,14 +24,27 @@ class UserLogin(BaseModel):
 
 
 class MobileOtpSendRequest(BaseModel):
-    phone: str = Field(min_length=8, max_length=20)
+    phone: str = Field(min_length=1, max_length=20)
     country_code: str = Field(default="+91", max_length=8)
 
 
 class MobileOtpVerifyRequest(BaseModel):
-    phone: str = Field(min_length=8, max_length=20)
+    phone: str = Field(min_length=1, max_length=20)
     country_code: str = Field(default="+91", max_length=8)
     otp_code: str = Field(min_length=4, max_length=10)
+
+
+class RecoveryOtpSendRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=255)
+    channel: str = Field(default="email", pattern="^(email|sms)$")
+    country_code: str = Field(default="+91", max_length=8)
+
+
+class RecoveryOtpVerifyRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=255)
+    channel: str = Field(default="email", pattern="^(email|sms)$")
+    country_code: str = Field(default="+91", max_length=8)
+    otp_code: str = Field(min_length=6, max_length=10)
 
 
 class MobilePasswordResetConfirm(BaseModel):
