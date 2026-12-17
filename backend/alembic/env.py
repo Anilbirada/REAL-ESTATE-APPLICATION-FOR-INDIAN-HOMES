@@ -1,12 +1,13 @@
 from logging.config import fileConfig
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
 from alembic import context
 from app.core.config import settings
 from app.db.session import Base, _normalize_db_url
 import app.models  # noqa: F401 - register all models
 
 config = context.config
-config.set_main_option("sqlalchemy.url", _normalize_db_url(settings.DATABASE_URL))
+_db_url = _normalize_db_url(settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", _db_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -15,22 +16,20 @@ target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=_db_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        render_as_batch=url.startswith("sqlite"),
+        render_as_batch=_db_url.startswith("sqlite"),
     )
     with context.begin_transaction():
         context.run_migrations()
 
 
 def run_migrations_online() -> None:
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        _db_url,
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
