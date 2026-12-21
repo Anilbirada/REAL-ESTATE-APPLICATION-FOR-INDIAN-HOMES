@@ -42,6 +42,12 @@ from app.models.auth_otp import (
     SmsDeliveryLog,
     AuthenticationAuditLog,
 )
+from app.models.short_term_stays import (
+    ShortTermStay,
+    ShortTermRoom,
+    ShortTermBooking,
+    ShortTermPaymentEvent,
+)
 
 __all__ = [
     "Role",
@@ -94,4 +100,8 @@ __all__ = [
     "OtpChallenge",
     "SmsDeliveryLog",
     "AuthenticationAuditLog",
+    "ShortTermStay",
+    "ShortTermRoom",
+    "ShortTermBooking",
+    "ShortTermPaymentEvent",
 ]

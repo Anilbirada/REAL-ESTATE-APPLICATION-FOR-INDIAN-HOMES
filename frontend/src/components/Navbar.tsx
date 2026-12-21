@@ -13,7 +13,8 @@ import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
-  { href: "/properties?company_managed=true", label: "Properties Maintained by Us" },
+  { href: "/short-term-stays", label: "Short-Term Stays" },
+  { href: "/properties?company_managed=true", label: "Maintained by Us" },
   { href: "/properties?listing_type=buy", label: "Buy" },
   { href: "/properties?listing_type=rent", label: "Rent" },
   { href: "/properties?is_resale=true", label: "Resale" },

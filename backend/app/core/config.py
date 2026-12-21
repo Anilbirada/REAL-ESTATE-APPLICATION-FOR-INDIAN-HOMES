@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     PAYMENT_PROVIDER: str = "razorpay_test"
     RAZORPAY_KEY_ID: str = "rzp_test_indianhomes_demo"
     RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
 
     GOOGLE_MAPS_API_KEY: str = ""
 
