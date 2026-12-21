@@ -38,9 +38,12 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = ""
 
     GOOGLE_MAPS_API_KEY: str = ""
+    SMS_PROVIDER: str = ""  # "msg91", "2factor", or "custom"
     SMS_PROVIDER_URL: str = ""
     SMS_API_KEY: str = ""
+    SMS_AUTH_KEY: str = ""
     SMS_SENDER_ID: str = "INDHOM"
+    SMS_TEMPLATE_ID: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

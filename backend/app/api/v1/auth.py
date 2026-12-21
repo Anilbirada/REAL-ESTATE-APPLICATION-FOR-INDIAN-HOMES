@@ -117,9 +117,14 @@ def _issue_and_send_otp(
     )
     if not provider_configured:
         label = "Email SMTP" if channel == "email" else "SMS"
+        detail = (
+            "Mobile OTP service is temporarily unavailable. Please try again later or contact support."
+            if settings.APP_ENV == "production" and channel == "sms"
+            else f"{label} OTP delivery is not configured. Please configure {label} provider credentials."
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"{label} OTP delivery is not configured. Please configure {label} provider credentials.",
+            detail=detail,
         )
 
     now = datetime.now(timezone.utc)
@@ -214,9 +219,14 @@ def _issue_and_send_otp(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="OTP provider rate limit reached. Please wait and try again.",
             )
+        if mode == "timeout":
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="OTP delivery timed out. Please try again.",
+            )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to deliver {channel.upper()} OTP via provider. Please try again shortly.",
+            detail="Unable to deliver OTP right now. Please try again shortly.",
         )
 
     return {
