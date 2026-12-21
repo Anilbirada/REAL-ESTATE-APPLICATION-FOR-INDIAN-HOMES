@@ -253,14 +253,20 @@ def seed_database():
         for email, full_name, phone, role_name in demo_users_spec:
             u = db.scalar(select(User).where(User.email == email))
             if not u:
+                from app.core.security import normalize_email, normalize_phone
                 u = User(
                     email=email,
+                    normalized_email=normalize_email(email),
                     full_name=full_name,
                     phone=phone,
+                    normalized_mobile=normalize_phone(phone),
                     password_hash=demo_pw_hash,
                     role_id=roles[role_name].id,
                     is_active=True,
                     is_verified=True,
+                    email_verified=True,
+                    mobile_verified=True,
+                    account_status="active",
                     is_demo=True,
                 )
                 db.add(u)

@@ -7,6 +7,7 @@ import {
   Search, SlidersHorizontal, LayoutGrid, List, Map as MapIcon, RotateCcw, ChevronLeft, ChevronRight, MapPin, ExternalLink,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { BUILDING_AGE_OPTIONS } from "@/lib/constants";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -44,6 +45,9 @@ export function PropertiesExplorer({
     furnishing_status: searchParams.get("furnishing_status") || "",
     has_parking: searchParams.get("has_parking") === "true",
     possession_status: searchParams.get("possession_status") || "",
+    building_age: searchParams.get("building_age") || "",
+    company_managed: searchParams.get("company_managed") === "true",
+    is_resale: searchParams.get("is_resale") === "true",
     rera_registered: searchParams.get("rera_registered") === "true",
     verified_only: searchParams.get("verified_only") === "true",
     sort_by: searchParams.get("sort_by") || "newest",
@@ -84,6 +88,9 @@ export function PropertiesExplorer({
       furnishing_status: searchParams.get("furnishing_status") || "",
       has_parking: searchParams.get("has_parking") === "true",
       possession_status: searchParams.get("possession_status") || "",
+      building_age: searchParams.get("building_age") || "",
+      company_managed: searchParams.get("company_managed") === "true",
+      is_resale: searchParams.get("is_resale") === "true",
       rera_registered: searchParams.get("rera_registered") === "true",
       verified_only: searchParams.get("verified_only") === "true",
       sort_by: searchParams.get("sort_by") || "newest",
@@ -132,8 +139,10 @@ export function PropertiesExplorer({
     fetchProperties();
   }, [fetchProperties]);
 
-  const activeCategoryMode: "all" | "buy" | "rent" | "commercial" =
-    filters.property_group === "commercial" || filters.category === "commercial"
+  const activeCategoryMode: "all" | "buy" | "rent" | "commercial" | "resale" =
+    filters.is_resale
+      ? "resale"
+      : filters.property_group === "commercial" || filters.category === "commercial"
       ? "commercial"
       : filters.listing_type === "rent"
       ? "rent"
@@ -141,21 +150,24 @@ export function PropertiesExplorer({
       ? "buy"
       : "all";
 
-  const selectCategoryMode = (mode: "all" | "buy" | "rent" | "commercial") => {
+  const selectCategoryMode = (mode: "all" | "buy" | "rent" | "commercial" | "resale") => {
     const nextParams = new URLSearchParams();
     if (filters.region_slug) nextParams.set("region_slug", filters.region_slug);
     if (filters.q) nextParams.set("q", filters.q);
     if (mode === "buy") {
       nextParams.set("listing_type", "buy");
-      setFilters((f) => ({ ...f, listing_type: "buy", property_group: "", category: "" }));
+      setFilters((f) => ({ ...f, listing_type: "buy", property_group: "", category: "", is_resale: false, company_managed: false }));
     } else if (mode === "rent") {
       nextParams.set("listing_type", "rent");
-      setFilters((f) => ({ ...f, listing_type: "rent", property_group: "", category: "" }));
+      setFilters((f) => ({ ...f, listing_type: "rent", property_group: "", category: "", is_resale: false, company_managed: false }));
     } else if (mode === "commercial") {
       nextParams.set("property_group", "commercial");
-      setFilters((f) => ({ ...f, listing_type: "", property_group: "commercial", category: "" }));
+      setFilters((f) => ({ ...f, listing_type: "", property_group: "commercial", category: "", is_resale: false, company_managed: false }));
+    } else if (mode === "resale") {
+      nextParams.set("is_resale", "true");
+      setFilters((f) => ({ ...f, listing_type: "", property_group: "", category: "", is_resale: true, company_managed: false }));
     } else {
-      setFilters((f) => ({ ...f, listing_type: "", property_group: "", category: "" }));
+      setFilters((f) => ({ ...f, listing_type: "", property_group: "", category: "", is_resale: false, company_managed: false }));
     }
     setPage(1);
     const qs = nextParams.toString();
@@ -168,7 +180,8 @@ export function PropertiesExplorer({
       q: "", region_slug: "", locality_slug: "", localities: "", listing_type: "",
       property_group: "", category: "", min_price: "", max_price: "", bedrooms: "",
       bathrooms: "", min_area: "", furnishing_status: "", has_parking: false,
-      possession_status: "", rera_registered: false, verified_only: false, sort_by: "newest",
+      possession_status: "", building_age: "", company_managed: false, is_resale: false,
+      rera_registered: false, verified_only: false, sort_by: "newest",
     });
     setPage(1);
     router.push("/properties");
@@ -197,7 +210,11 @@ export function PropertiesExplorer({
                 Bengaluru, Karnataka • Database-Driven Search
               </p>
               <h1 className="mt-1 text-3xl font-extrabold text-slate-900">
-                {activeLocalityObj
+                {filters.company_managed
+                  ? "Properties Maintained by Us"
+                  : filters.is_resale
+                  ? "Resale Properties in Bengaluru"
+                  : activeLocalityObj
                   ? `Properties in ${activeLocalityObj.locality}, ${activeLocalityObj.region_name}`
                   : activeRegionObj
                   ? `Properties in ${activeRegionObj.name}`
@@ -220,6 +237,7 @@ export function PropertiesExplorer({
                     { id: "buy", label: "BUY" },
                     { id: "rent", label: "RENT" },
                     { id: "commercial", label: "COMMERCIAL" },
+                    { id: "resale", label: "RESALE" },
                   ] as const
                 ).map((tab) => {
                   const active = activeCategoryMode === tab.id;
@@ -439,6 +457,39 @@ export function PropertiesExplorer({
                   <option value="plot">Residential Plot</option>
                   <option value="commercial">Commercial / Shop</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600">Building Age</label>
+                <select
+                  value={filters.building_age}
+                  onChange={(e) => { setFilters({ ...filters, building_age: e.target.value }); setPage(1); }}
+                  className="input-premium mt-1"
+                >
+                  <option value="">Any Building Age</option>
+                  {BUILDING_AGE_OPTIONS.map((age) => (
+                    <option key={age} value={age}>{age}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.company_managed}
+                    onChange={(e) => { setFilters({ ...filters, company_managed: e.target.checked }); setPage(1); }}
+                  />
+                  Properties Maintained by Us
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.is_resale}
+                    onChange={(e) => { setFilters({ ...filters, is_resale: e.target.checked }); setPage(1); }}
+                  />
+                  Resale Properties Only
+                </label>
               </div>
 
               <div className="grid grid-cols-2 gap-2">

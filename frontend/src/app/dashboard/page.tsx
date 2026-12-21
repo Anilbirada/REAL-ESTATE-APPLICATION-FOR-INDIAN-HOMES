@@ -42,7 +42,6 @@ function DashboardInner() {
         { id: "properties", label: "My Properties", icon: Building2 },
         ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
         { id: "visits", label: "Site Visits", icon: CalendarCheck },
-        { id: "bookings", label: "Bookings & Finance", icon: CreditCard },
         { id: "rentals", label: "Rental Management", icon: KeyRound },
         { id: "documents", label: "Documents Vault", icon: FileText },
         { id: "wishlist", label: "My Wishlist", icon: Heart },

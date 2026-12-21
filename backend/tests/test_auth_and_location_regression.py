@@ -5,25 +5,28 @@ Permanent Automated Regression Tests for:
 """
 
 
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import select
+from app.db.session import SessionLocal
+from app.models.marketplace import RecoveryOTP
+from tests.conftest import register_verified_user, login_with_otp
+
+
 def _auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
 def test_registration_to_login_mobile_variants_and_session_lifecycle(client):
-    # 1. Register new account using mobile number (with spaces & formatting)
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "reg.mobile.test@example.com",
-            "full_name": "Mobile Flow Tester",
-            "phone": "+91 98450 66778",
-            "password": "SecurePass@2026",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
+    # 1. Register & activate new account using mobile number (with spaces & formatting)
+    register_verified_user(
+        client,
+        email="reg.mobile.test@example.com",
+        full_name="Mobile Flow Tester",
+        phone="+91 98450 66778",
+        password="SecurePass@2026",
+        role="buyer",
     )
-    assert reg.status_code == 201, reg.text
-    reg_data = reg.json()
+    reg_data = login_with_otp(client, identifier="9845066778", password="SecurePass@2026", country_code="+91")
     assert reg_data["user"]["phone"] == "+919845066778"
     assert reg_data["access_token"]
     assert reg_data["refresh_token"]
@@ -46,7 +49,7 @@ def test_registration_to_login_mobile_variants_and_session_lifecycle(client):
     )
     assert ref_after_logout.status_code == 401
 
-    # 4. Log in with all Indian mobile formatting variants
+    # 4. Log in with Indian mobile formatting variants (clearing 60s OTP cooldown between variants)
     for variant in (
         "9845066778",
         "+919845066778",
@@ -55,37 +58,28 @@ def test_registration_to_login_mobile_variants_and_session_lifecycle(client):
         "09845066778",
         "919845066778",
     ):
-        resp = client.post(
-            "/api/v1/auth/login",
-            json={"phone": variant, "country_code": "+91", "password": "SecurePass@2026"},
-        )
-        assert resp.status_code == 200, f"Login failed for variant {variant!r}: {resp.text}"
-        assert resp.json()["user"]["email"] == "reg.mobile.test@example.com"
+        with SessionLocal() as db:
+            for otp_row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+                otp_row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+            db.commit()
+        resp_data = login_with_otp(client, identifier=variant, password="SecurePass@2026", country_code="+91")
+        assert resp_data["user"]["email"] == "reg.mobile.test@example.com"
 
 
 def test_registration_to_login_email_and_validation_cases(client):
-    # 5. Register another account using email (mixed case + spaces)
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "Email.Tester@Example.COM",
-            "full_name": "Email Flow Tester",
-            "phone": "9845077889",
-            "password": "EmailPass@2026",
-            "role": "owner",
-            "terms_accepted": True,
-        },
+    # 5. Register & activate another account using email (mixed case + spaces)
+    register_verified_user(
+        client,
+        email="Email.Tester@Example.COM",
+        full_name="Email Flow Tester",
+        phone="9845077889",
+        password="EmailPass@2026",
+        role="owner",
     )
-    assert reg.status_code == 201, reg.text
-    assert reg.json()["user"]["email"] == "email.tester@example.com"
 
-    # 6. Log in using email (uppercase/lowercase + spaces) via identifier or email
-    li_email = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "  EMAIL.TESTER@example.com  ", "password": "EmailPass@2026"},
-    )
-    assert li_email.status_code == 200, li_email.text
-    assert li_email.json()["user"]["role"] == "owner"
+    # 6. Log in using email (uppercase/lowercase + spaces) via identifier + OTP
+    li_email = login_with_otp(client, identifier="  EMAIL.TESTER@example.com  ", password="EmailPass@2026")
+    assert li_email["user"]["role"] == "owner"
 
     # 7. Incorrect password must fail with 401
     bad_pw = client.post(
@@ -142,17 +136,15 @@ def test_registration_to_login_email_and_validation_cases(client):
     )
     assert dup_phone.status_code == 409
 
-    # 12. Existing seeded customer login still works (email & mobile)
-    demo_email = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "buyer@indianhomes.in", "password": "IndianHomes@2026"},
-    )
-    assert demo_email.status_code == 200
-    demo_phone = client.post(
-        "/api/v1/auth/login",
-        json={"phone": "9800000041", "country_code": "+91", "password": "IndianHomes@2026"},
-    )
-    assert demo_phone.status_code == 200
+    # 12. Existing seeded customer login still works (email & mobile + OTP)
+    demo_email = login_with_otp(client, identifier="buyer@indianhomes.in", password="IndianHomes@2026")
+    assert demo_email["access_token"]
+    with SessionLocal() as db:
+        for otp_row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+            otp_row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        db.commit()
+    demo_phone = login_with_otp(client, identifier="9800000041", password="IndianHomes@2026", country_code="+91")
+    assert demo_phone["access_token"]
 
 
 def test_bengaluru_location_expansion_search_and_filtering(client):

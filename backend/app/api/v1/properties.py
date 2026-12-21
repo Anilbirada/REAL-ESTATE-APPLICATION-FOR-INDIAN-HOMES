@@ -37,6 +37,7 @@ from app.schemas.schemas import (
     ReviewCreate,
     PropertyReportCreate,
     OwnerPropertyStatusUpdate,
+    PropertyImageReorderRequest,
 )
 from app.services.audit import log_audit, send_notification
 
@@ -44,6 +45,35 @@ router = APIRouter(tags=["Properties"])
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 RESIDENTIAL_CATEGORIES = {"apartment", "villa", "independent_house", "plot", "penthouse"}
+
+BUILDING_AGE_TO_YEARS = {
+    "New Building": 0,
+    "1 Year Property": 1,
+    "2 Year Property": 2,
+    "3 Years": 3,
+    "4 Years": 4,
+    "5 Years": 5,
+    "5–10 Years": 8,
+    "10+ Years": 12,
+}
+
+
+def _age_years_to_label(years: Optional[int]) -> str:
+    if years is None or years <= 0:
+        return "New Building"
+    if years == 1:
+        return "1 Year Property"
+    if years == 2:
+        return "2 Year Property"
+    if years == 3:
+        return "3 Years"
+    if years == 4:
+        return "4 Years"
+    if years == 5:
+        return "5 Years"
+    if years <= 10:
+        return "5–10 Years"
+    return "10+ Years"
 
 
 def format_inr(amount: float, listing_type: str = "buy") -> str:
@@ -95,6 +125,9 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
         "is_recently_launched": prop.is_recently_launched,
         "is_zero_brokerage": prop.is_zero_brokerage,
         "is_free_listing": prop.is_free_listing,
+        "is_company_managed": prop.is_company_managed,
+        "is_resale": prop.is_resale,
+        "building_age": prop.building_age or _age_years_to_label(prop.property_age_years),
         "property_subtype": prop.property_subtype,
         "preferred_tenants": prop.preferred_tenants,
         "reports_count": prop.reports_count,
@@ -211,6 +244,7 @@ def _query_properties(
     furnishing_status: Optional[str] = None,
     has_parking: Optional[bool] = None,
     max_age: Optional[int] = None,
+    building_age: Optional[str] = None,
     possession_status: Optional[str] = None,
     rera_registered: Optional[bool] = None,
     posted_by_type: Optional[str] = None,
@@ -221,6 +255,8 @@ def _query_properties(
     new_project: Optional[bool] = None,
     recently_launched: Optional[bool] = None,
     zero_brokerage: Optional[bool] = None,
+    company_managed: Optional[bool] = None,
+    is_resale: Optional[bool] = None,
     property_subtype: Optional[str] = None,
     status_filter: Optional[str] = None,
     min_lat: Optional[float] = None,
@@ -312,6 +348,8 @@ def _query_properties(
         stmt = stmt.where(Property.parking_count > 0)
     if max_age is not None:
         stmt = stmt.where(Property.property_age_years <= max_age)
+    if building_age:
+        stmt = stmt.where(Property.building_age == building_age)
     if possession_status:
         stmt = stmt.where(Property.possession_status == possession_status)
     if rera_registered is not None:
@@ -332,6 +370,10 @@ def _query_properties(
         stmt = stmt.where(Property.is_recently_launched.is_(True))
     if zero_brokerage:
         stmt = stmt.where(Property.is_zero_brokerage.is_(True))
+    if company_managed is not None:
+        stmt = stmt.where(Property.is_company_managed.is_(company_managed))
+    if is_resale is not None:
+        stmt = stmt.where(Property.is_resale.is_(is_resale))
     if property_subtype:
         stmt = stmt.where(Property.property_subtype == property_subtype)
     if all(v is not None for v in (min_lat, max_lat, min_lng, max_lng)):
@@ -394,6 +436,7 @@ def search_properties(
     furnishing_status: Optional[str] = None,
     has_parking: Optional[bool] = None,
     max_age: Optional[int] = None,
+    building_age: Optional[str] = None,
     possession_status: Optional[str] = None,
     rera_registered: Optional[bool] = None,
     posted_by_type: Optional[str] = None,
@@ -404,6 +447,8 @@ def search_properties(
     new_project: Optional[bool] = None,
     recently_launched: Optional[bool] = None,
     zero_brokerage: Optional[bool] = None,
+    company_managed: Optional[bool] = None,
+    is_resale: Optional[bool] = None,
     property_subtype: Optional[str] = None,
     status_filter: Optional[str] = Query(default=None, alias="status"),
     min_lat: Optional[float] = None,
@@ -440,6 +485,7 @@ def search_properties(
         furnishing_status=furnishing_status,
         has_parking=has_parking,
         max_age=max_age,
+        building_age=building_age,
         possession_status=possession_status,
         rera_registered=rera_registered,
         posted_by_type=posted_by_type,
@@ -450,6 +496,8 @@ def search_properties(
         new_project=new_project,
         recently_launched=recently_launched,
         zero_brokerage=zero_brokerage,
+        company_managed=company_managed,
+        is_resale=is_resale,
         property_subtype=property_subtype,
         status_filter=status_filter,
         min_lat=min_lat,
@@ -592,7 +640,7 @@ def properties_by_bengaluru_locality(
 @router.get("/properties/my-listings")
 def my_listings(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     role = current_user.role.name if current_user.role else ""
-    stmt = select(Property).where(Property.deleted_at.is_(None), Property.city_name == "Bengaluru")
+    stmt = select(Property).where(Property.deleted_at.is_(None))
     if role not in STAFF_ROLES:
         agent = db.scalar(select(Agent).where(Agent.user_id == current_user.id))
         if agent:
@@ -775,6 +823,8 @@ def create_property(
         is_recently_launched=payload.is_recently_launched,
         is_zero_brokerage=zero_brok,
         is_free_listing=True,
+        is_company_managed=bool(payload.is_company_managed) if role_name in STAFF_ROLES else False,
+        is_resale=bool(payload.is_resale),
         is_verified=False,
         property_subtype=payload.property_subtype,
         preferred_tenants=payload.preferred_tenants,
@@ -811,7 +861,8 @@ def create_property(
         facing=payload.facing,
         floor_number=payload.floor_number,
         total_floors=payload.total_floors,
-        property_age_years=payload.property_age_years,
+        property_age_years=BUILDING_AGE_TO_YEARS.get(payload.building_age, payload.property_age_years) if payload.building_age else payload.property_age_years,
+        building_age=payload.building_age or _age_years_to_label(payload.property_age_years),
         possession_status=payload.possession_status,
         rera_registered=payload.rera_registered,
         rera_number=payload.rera_number,
@@ -880,6 +931,13 @@ def update_property(
     role_name = current_user.role.name if current_user.role else ""
     if "is_featured" in updates and role_name not in STAFF_ROLES:
         updates.pop("is_featured")
+    if "is_company_managed" in updates and role_name not in STAFF_ROLES:
+        updates.pop("is_company_managed")
+    if "building_age" in updates and updates["building_age"]:
+        if "property_age_years" not in updates and updates["building_age"] in BUILDING_AGE_TO_YEARS:
+            updates["property_age_years"] = BUILDING_AGE_TO_YEARS[updates["building_age"]]
+    elif "property_age_years" in updates and updates["property_age_years"] is not None:
+        updates["building_age"] = _age_years_to_label(updates["property_age_years"])
     if "status" in updates and role_name not in STAFF_ROLES:
         # Owners may only transition to sold/rented/published via edit
         if updates["status"] not in {"published", "sold", "rented", "draft"}:
@@ -984,6 +1042,10 @@ def moderate_property(
         prop.is_zero_brokerage = not prop.is_zero_brokerage
     elif payload.action == "toggle_recently_launched":
         prop.is_recently_launched = not prop.is_recently_launched
+    elif payload.action == "toggle_company_managed":
+        prop.is_company_managed = not prop.is_company_managed
+    elif payload.action == "toggle_resale":
+        prop.is_resale = not prop.is_resale
 
     if prop.owner_user_id:
         send_notification(
@@ -1051,18 +1113,30 @@ async def upload_property_image(
     filename = f"prop_{property_id}_{uuid.uuid4().hex[:10]}{ext}"
     (upload_dir / filename).write_bytes(content)
 
+    mime_by_ext = {
+        ".jpg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".gif": "image/gif",
+        ".avif": "image/avif",
+    }
+    resolved_mime = (file.content_type or "").lower() or mime_by_ext.get(ext, "image/jpeg")
+    clean_caption = caption.strip() if caption and caption.strip() else None
+
     existing_count = db.scalar(select(func.count(PropertyImage.id)).where(PropertyImage.property_id == property_id)) or 0
     img = PropertyImage(
         property_id=property_id,
         image_url=f"/uploads/properties/{filename}",
-        caption=caption or file.filename,
+        caption=clean_caption,
+        mime_type=resolved_mime,
+        image_data=content,
         is_primary=(existing_count == 0),
         sort_order=existing_count,
     )
     db.add(img)
     db.commit()
     db.refresh(img)
-    return {"id": img.id, "image_url": img.image_url, "caption": img.caption, "is_primary": img.is_primary}
+    return {"id": img.id, "image_url": img.image_url, "is_primary": img.is_primary, "sort_order": img.sort_order}
 
 
 @router.delete("/properties/{property_id}/images/{image_id}")
@@ -1091,6 +1165,46 @@ def delete_property_image(
             next_img.is_primary = True
     db.commit()
     return {"deleted": True, "image_id": image_id}
+
+
+@router.put("/properties/{property_id}/images/reorder")
+def reorder_property_images(
+    property_id: int,
+    payload: PropertyImageReorderRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    prop = db.scalar(select(Property).where(Property.id == property_id, Property.deleted_at.is_(None)))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    _assert_can_manage_property(current_user, prop, db)
+
+    images = db.scalars(
+        select(PropertyImage).where(PropertyImage.property_id == property_id).order_by(PropertyImage.sort_order.asc(), PropertyImage.id.asc())
+    ).all()
+    by_id = {img.id: img for img in images}
+    order_pos = 0
+    seen: set[int] = set()
+    for img_id in payload.image_ids:
+        if img_id in by_id and img_id not in seen:
+            by_id[img_id].sort_order = order_pos
+            by_id[img_id].is_primary = order_pos == 0
+            seen.add(img_id)
+            order_pos += 1
+    for img in images:
+        if img.id not in seen:
+            img.sort_order = order_pos
+            img.is_primary = order_pos == 0
+            order_pos += 1
+
+    db.commit()
+    return {
+        "reordered": True,
+        "images": [
+            {"id": img.id, "image_url": img.image_url, "caption": img.caption, "is_primary": img.is_primary, "sort_order": img.sort_order}
+            for img in sorted(images, key=lambda x: (x.sort_order, x.id))
+        ],
+    }
 
 
 # --- Wishlist ---

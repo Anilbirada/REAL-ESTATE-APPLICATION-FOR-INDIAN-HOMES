@@ -49,7 +49,7 @@ export default function AdvertisePage() {
       setForm((f) => ({
         ...f,
         advertiser_name: f.advertiser_name || user.full_name,
-        email: f.email || user.email,
+        email: f.email || user.email || "",
         mobile: f.mobile || user.phone || "",
       }));
     }

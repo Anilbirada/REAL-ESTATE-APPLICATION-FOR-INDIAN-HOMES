@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/api";
 
 export interface AuthUser {
   id: number;
-  email: string;
+  email?: string | null;
   full_name: string;
   phone?: string;
   role: string;
@@ -16,22 +16,50 @@ export interface AuthUser {
   is_demo?: boolean;
 }
 
+export interface LoginChallenge {
+  otp_required: boolean;
+  challenge_token: string;
+  channel: "sms" | "email";
+  masked_email: string;
+  masked_mobile: string;
+  email_verified: boolean;
+  mobile_verified: boolean;
+  cooldown_seconds: number;
+  expires_in_seconds: number;
+  message: string;
+}
+
+export interface RegisterChallenge {
+  registration_token: string;
+  masked_email?: string | null;
+  masked_mobile: string;
+  email_verified: boolean;
+  mobile_verified: boolean;
+  cooldown_seconds: number;
+  expires_in_seconds: number;
+  message: string;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   wishlistIds: number[];
   compareIds: number[];
   unreadNotifications: number;
-  login: (identifier: string, password: string, countryCode?: string) => Promise<AuthUser>;
+  login: (identifier: string, password: string, countryCode?: string) => Promise<LoginChallenge>;
+  verifyLoginOtp: (challengeToken: string, otpCode: string, channel: "sms" | "email") => Promise<AuthUser>;
+  resendLoginOtp: (challengeToken: string, channel: "sms" | "email") => Promise<{ cooldown_seconds: number; message: string }>;
   register: (payload: {
-    email: string;
+    email?: string;
     full_name: string;
-    phone?: string;
+    phone: string;
+    country_code?: string;
     password: string;
+    confirm_password?: string;
     role: string;
     terms_accepted?: boolean;
     terms_version?: string;
-  }) => Promise<AuthUser>;
+  }) => Promise<RegisterChallenge>;
   logout: () => Promise<void>;
   refreshUserData: () => Promise<void>;
   toggleWishlist: (propertyId: number) => Promise<boolean>;
@@ -121,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUserData();
   }, [refreshUserData]);
 
-  const login = async (identifier: string, password: string, countryCode = "+91") => {
+  const login = async (identifier: string, password: string, countryCode = "+91"): Promise<LoginChallenge> => {
     const clean = identifier.trim();
     const payload: Record<string, string> = { password };
     if (clean.includes("@")) {
@@ -130,9 +158,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       payload.phone = clean;
       payload.country_code = countryCode;
     }
-    const data = await apiFetch("/auth/login", {
+    return apiFetch("/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  };
+
+  const verifyLoginOtp = async (
+    challengeToken: string,
+    otpCode: string,
+    channel: "sms" | "email"
+  ): Promise<AuthUser> => {
+    const data = await apiFetch("/auth/login/verify-otp", {
+      method: "POST",
+      body: JSON.stringify({
+        challenge_token: challengeToken,
+        otp_code: otpCode.trim(),
+        channel,
+      }),
     });
     localStorage.setItem("ih_access_token", data.access_token);
     localStorage.setItem("ih_refresh_token", data.refresh_token);
@@ -141,31 +184,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   };
 
+  const resendLoginOtp = async (challengeToken: string, channel: "sms" | "email") => {
+    return apiFetch("/auth/login/resend-otp", {
+      method: "POST",
+      body: JSON.stringify({
+        challenge_token: challengeToken,
+        channel,
+      }),
+    });
+  };
+
   const register = async (payload: {
-    email: string;
+    email?: string;
     full_name: string;
-    phone?: string;
+    phone: string;
+    country_code?: string;
     password: string;
+    confirm_password?: string;
     role: string;
     terms_accepted?: boolean;
     terms_version?: string;
-  }) => {
-    const data = await apiFetch("/auth/register", {
+  }): Promise<RegisterChallenge> => {
+    return apiFetch("/auth/register", {
       method: "POST",
       body: JSON.stringify({
         ...payload,
-        email: payload.email.trim().toLowerCase(),
+        email: payload.email ? payload.email.trim().toLowerCase() : undefined,
         full_name: payload.full_name.trim(),
-        phone: payload.phone ? payload.phone.trim() : undefined,
+        phone: payload.phone.trim(),
+        country_code: payload.country_code || "+91",
         terms_accepted: payload.terms_accepted ?? true,
         terms_version: payload.terms_version || "2026.1",
       }),
     });
-    localStorage.setItem("ih_access_token", data.access_token);
-    localStorage.setItem("ih_refresh_token", data.refresh_token);
-    setUser(data.user);
-    await refreshUserData();
-    return data.user;
   };
 
   const logout = async () => {
@@ -213,6 +264,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         compareIds,
         unreadNotifications,
         login,
+        verifyLoginOtp,
+        resendLoginOtp,
         register,
         logout,
         refreshUserData,

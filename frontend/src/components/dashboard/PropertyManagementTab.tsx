@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Plus, CheckCircle2, XCircle, Trash2, ExternalLink, MapPin, Pencil, X, Upload, Tag, KeyRound,
+  Plus, CheckCircle2, XCircle, Trash2, ExternalLink, MapPin, Pencil, X, Upload, Tag, KeyRound, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
+import { BUILDING_AGE_OPTIONS } from "@/lib/constants";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -22,6 +23,8 @@ const COMMON_AMENITIES = [
 export default function PropertyManagementTab() {
   const { user } = useAuth();
   const [items, setItems] = useState<any[]>([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [regionLocalities, setRegionLocalities] = useState<BengaluruLocality[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -47,6 +50,9 @@ export default function PropertyManagementTab() {
     carpet_area_sqft: "",
     furnishing_status: "semi_furnished",
     possession_status: "ready_to_move",
+    building_age: "New Building",
+    is_resale: false,
+    is_company_managed: false,
     floor_number: "",
     total_floors: "",
     parking_count: "1",
@@ -86,14 +92,24 @@ export default function PropertyManagementTab() {
   const isStaff = ["super_admin", "admin", "property_manager"].includes(user?.role || "");
 
   const load = async () => {
-    const res = await apiFetch("/properties/my-listings", { auth: true });
-    setItems(res || []);
+    setListLoading(true);
+    setLoadError("");
+    try {
+      const res = await apiFetch("/properties/my-listings", { auth: true });
+      setItems(Array.isArray(res) ? res : []);
+    } catch (err: any) {
+      setLoadError(err?.message || "Could not load your properties.");
+    } finally {
+      setListLoading(false);
+    }
   };
 
   useEffect(() => {
-    load().catch(console.error);
+    if (user?.id) {
+      load();
+    }
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!form.region_id) {
@@ -201,6 +217,9 @@ export default function PropertyManagementTab() {
         carpet_area_sqft: full.carpet_area_sqft ? String(full.carpet_area_sqft) : "",
         furnishing_status: full.furnishing_status || "semi_furnished",
         possession_status: full.possession_status || "ready_to_move",
+        building_age: full.building_age || "New Building",
+        is_resale: Boolean(full.is_resale),
+        is_company_managed: Boolean(full.is_company_managed),
         floor_number: full.floor_number != null ? String(full.floor_number) : "",
         total_floors: full.total_floors != null ? String(full.total_floors) : "",
         parking_count: String(full.parking_count ?? 1),
@@ -240,12 +259,15 @@ export default function PropertyManagementTab() {
         built_up_area_sqft: Number(editForm.built_up_area_sqft),
         furnishing_status: editForm.furnishing_status,
         possession_status: editForm.possession_status,
+        building_age: editForm.building_age,
+        is_resale: editForm.is_resale,
         parking_count: Number(editForm.parking_count || 0),
         pincode: editForm.pincode.trim(),
         address: editForm.address.trim(),
         video_url: editForm.video_url.trim() || null,
         amenity_names: editForm.amenities,
       };
+      if (isStaff) payload.is_company_managed = editForm.is_company_managed;
       if (editForm.carpet_area_sqft) payload.carpet_area_sqft = Number(editForm.carpet_area_sqft);
       if (editForm.floor_number !== "") payload.floor_number = Number(editForm.floor_number);
       if (editForm.total_floors !== "") payload.total_floors = Number(editForm.total_floors);
@@ -289,6 +311,27 @@ export default function PropertyManagementTab() {
       setEditImages((prev) => prev.filter((img) => img.id !== imageId));
     } catch (err: any) {
       alert(err.message);
+    }
+  };
+
+  const handleMoveImage = async (idx: number, dir: -1 | 1) => {
+    if (!editingProp) return;
+    const target = idx + dir;
+    if (target < 0 || target >= editImages.length) return;
+    const reordered = [...editImages];
+    [reordered[idx], reordered[target]] = [reordered[target], reordered[idx]];
+    setEditImages(reordered);
+    try {
+      const res = await apiFetch(`/properties/${editingProp.id}/images/reorder`, {
+        method: "PUT",
+        auth: true,
+        body: JSON.stringify({ image_ids: reordered.map((im) => im.id) }),
+      });
+      if (Array.isArray(res?.images)) {
+        setEditImages(res.images);
+      }
+    } catch (err: any) {
+      alert(err.message || "Could not save image order");
     }
   };
 
@@ -443,7 +486,16 @@ export default function PropertyManagementTab() {
 
       {/* Property List Table */}
       <div className="card-premium overflow-x-auto">
-        {items.length === 0 ? (
+        {listLoading ? (
+          <div className="p-10 text-center text-sm text-slate-500">Loading your properties...</div>
+        ) : loadError ? (
+          <div className="p-10 text-center text-sm text-rose-600">
+            {loadError}{" "}
+            <button type="button" onClick={load} className="font-bold underline ml-2">
+              Retry
+            </button>
+          </div>
+        ) : items.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             You haven&apos;t posted any properties yet. Click <strong>Free Quick Post</strong> above to publish your first listing!
           </div>
@@ -488,7 +540,13 @@ export default function PropertyManagementTab() {
                     <p className="text-[11px] capitalize text-slate-500">{p.listing_type} • {p.category?.replace("_", " ")}</p>
                   </td>
                   <td className="p-3.5">
-                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold capitalize text-blue-700">{p.status}</span>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold capitalize text-blue-700">
+                      {p.status === "pending_approval"
+                        ? "Pending Approval"
+                        : p.status === "published"
+                        ? "Active"
+                        : p.status?.replace(/_/g, " ")}
+                    </span>
                   </td>
                   <td className="p-3.5 text-slate-600">{p.views_count || 0} / {p.enquiries_count || 0}</td>
                   <td className="p-3.5 text-right">
@@ -528,6 +586,32 @@ export default function PropertyManagementTab() {
                         <button onClick={() => moderate(p.id, "reject")} className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-700 hover:bg-amber-100">
                           <XCircle className="h-3.5 w-3.5" /> Reject
                         </button>
+                      )}
+                      {isStaff && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => moderate(p.id, "toggle_company_managed")}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                              p.is_company_managed
+                                ? "bg-indigo-600 text-white"
+                                : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                            }`}
+                          >
+                            {p.is_company_managed ? "Maintained ✓" : "Mark Maintained"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moderate(p.id, "toggle_resale")}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                              p.is_resale
+                                ? "bg-amber-600 text-white"
+                                : "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                            }`}
+                          >
+                            {p.is_resale ? "Resale ✓" : "Mark Resale"}
+                          </button>
+                        </>
                       )}
                       <button onClick={() => remove(p.id)} title="Archive Property" className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 font-semibold text-rose-600 hover:bg-rose-100">
                         <Trash2 className="h-3.5 w-3.5" />
@@ -638,6 +722,34 @@ export default function PropertyManagementTab() {
                     <label className="text-xs font-bold">Total Floors</label>
                     <input type="number" value={editForm.total_floors} onChange={(e) => setEditForm({ ...editForm, total_floors: e.target.value })} className="input-premium mt-1" />
                   </div>
+                  <div>
+                    <label className="text-xs font-bold">Building Age</label>
+                    <select value={editForm.building_age} onChange={(e) => setEditForm({ ...editForm, building_age: e.target.value })} className="input-premium mt-1">
+                      {BUILDING_AGE_OPTIONS.map((age) => (
+                        <option key={age} value={age}>{age}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-3 flex flex-wrap items-center gap-4 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editForm.is_resale}
+                        onChange={(e) => setEditForm({ ...editForm, is_resale: e.target.checked })}
+                      />
+                      Resale Property
+                    </label>
+                    {isStaff && (
+                      <label className="flex items-center gap-2 text-xs font-bold cursor-pointer text-indigo-700">
+                        <input
+                          type="checkbox"
+                          checked={editForm.is_company_managed}
+                          onChange={(e) => setEditForm({ ...editForm, is_company_managed: e.target.checked })}
+                        />
+                        Properties Maintained by Us (Company Managed)
+                      </label>
+                    )}
+                  </div>
                 </div>
 
                 {/* Location */}
@@ -708,18 +820,44 @@ export default function PropertyManagementTab() {
                 <div className="border-t pt-4 space-y-3" style={{ borderColor: "var(--color-border)" }}>
                   <label className="text-xs font-bold">Property Photos ({editImages.length})</label>
                   {editImages.length > 0 && (
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                      {editImages.map((img) => (
-                        <div key={img.id} className="relative group rounded-xl overflow-hidden border">
-                          <img src={resolveImageUrl(img.image_url)} alt={img.caption || "Property"} className="h-20 w-full object-cover" />
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {editImages.map((img, idx) => (
+                        <div key={img.id} className="relative group rounded-xl overflow-hidden border p-1">
+                          <img src={resolveImageUrl(img.image_url)} alt={`Property photo ${idx + 1}`} className="h-20 w-full rounded-lg object-cover" />
+                          {idx === 0 && (
+                            <span className="absolute left-2 top-2 rounded bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                              Cover
+                            </span>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleDeleteImage(img.id)}
                             title="Remove Image"
-                            className="absolute top-1 right-1 rounded-full bg-rose-600 p-1 text-white shadow hover:bg-rose-700"
+                            className="absolute top-2 right-2 rounded-full bg-rose-600 p-1 text-white shadow hover:bg-rose-700"
                           >
                             <X className="h-3 w-3" />
                           </button>
+                          <div className="mt-1 flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveImage(idx, -1)}
+                              aria-label="Move image left"
+                              className="rounded border px-1.5 py-0.5 text-xs disabled:opacity-30"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="text-[10px] font-bold text-slate-500">#{idx + 1}</span>
+                            <button
+                              type="button"
+                              disabled={idx === editImages.length - 1}
+                              onClick={() => handleMoveImage(idx, 1)}
+                              aria-label="Move image right"
+                              className="rounded border px-1.5 py-0.5 text-xs disabled:opacity-30"
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>

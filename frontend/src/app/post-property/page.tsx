@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   CheckCircle2, MapPin, ShieldCheck, Eye, ArrowRight, ArrowLeft, Upload,
   ChevronLeft, ChevronRight, Home, KeyRound, Briefcase,
 } from "lucide-react";
 import { apiFetch, formatINR } from "@/lib/api";
+import { BUILDING_AGE_OPTIONS } from "@/lib/constants";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -43,6 +45,7 @@ const TYPE_OPTIONS = [
 ];
 
 export default function FreePostPropertyPage() {
+  const router = useRouter();
   const { user, register, login } = useAuth();
   const [step, setStep] = useState(0);
   const [purpose, setPurpose] = useState<"sell" | "rent" | "commercial">("sell");
@@ -63,6 +66,7 @@ export default function FreePostPropertyPage() {
     property_subtype: "apartment",
     posted_by_type: "owner",
     is_zero_brokerage: true,
+    is_resale: false,
     title: "",
     description: "",
     price_inr: "9500000",
@@ -75,7 +79,8 @@ export default function FreePostPropertyPage() {
     floor_number: "2",
     total_floors: "8",
     parking_count: "1",
-    property_age_years: "1",
+    property_age_years: "0",
+    building_age: "New Building",
     possession_status: "ready_to_move",
     preferred_tenants: "Family / Working Professionals",
     amenities: ["24x7 Security", "Power Backup", "Covered Parking"],
@@ -136,7 +141,7 @@ export default function FreePostPropertyPage() {
         is_zero_brokerage: user.role !== "agent",
         owner_contact_name: f.owner_contact_name || user.full_name,
         owner_contact_phone: f.owner_contact_phone || user.phone || "",
-        owner_contact_email: f.owner_contact_email || user.email,
+        owner_contact_email: f.owner_contact_email || user.email || "",
       }));
     }
   }, [user]);
@@ -237,8 +242,12 @@ export default function FreePostPropertyPage() {
       }
     }
     if (currentStep === 5) {
-      if (!form.owner_contact_name.trim() || !form.owner_contact_phone.trim() || !form.owner_contact_email.trim()) {
-        setError("Please fill in your name, phone number, and email so buyers/tenants can reach you.");
+      if (!user) {
+        setError("Please sign in or create an account first so your property appears in My Properties.");
+        return;
+      }
+      if (!form.owner_contact_name.trim() || !form.owner_contact_phone.trim()) {
+        setError("Please fill in your name and mobile number so buyers/tenants can reach you.");
         return;
       }
     }
@@ -251,8 +260,10 @@ export default function FreePostPropertyPage() {
     try {
       if (authMode === "register") {
         await register({ ...authForm, terms_accepted: true });
+        router.push("/register?next=/post-property");
       } else {
         await login(authForm.email, authForm.password);
+        router.push("/login?next=/post-property");
       }
     } catch (err: any) {
       setError(err.message || "Authentication failed");
@@ -278,6 +289,7 @@ export default function FreePostPropertyPage() {
           property_subtype: form.property_subtype,
           posted_by_type: form.posted_by_type,
           is_zero_brokerage: form.is_zero_brokerage,
+          is_resale: form.is_resale,
           state_name: "Karnataka",
           city_name: "Bengaluru",
           region_id: form.region_id ? Number(form.region_id) : null,
@@ -298,6 +310,7 @@ export default function FreePostPropertyPage() {
           total_floors: Number(form.total_floors) || 1,
           parking_count: Number(form.parking_count) || 0,
           property_age_years: Number(form.property_age_years) || 0,
+          building_age: form.building_age,
           possession_status: form.possession_status,
           preferred_tenants: form.preferred_tenants,
           amenity_names: form.amenities,
@@ -321,12 +334,14 @@ export default function FreePostPropertyPage() {
         });
       }
 
+      const refreshed = await apiFetch(`/properties/${created.slug}`, { auth: Boolean(user) }).catch(() => created);
+
       try {
         localStorage.removeItem(DRAFT_KEY);
       } catch {
         // ignore
       }
-      setPublishedProp(created);
+      setPublishedProp(refreshed);
     } catch (err: any) {
       setError(err.message || "Failed to submit property");
     } finally {
@@ -603,8 +618,18 @@ export default function FreePostPropertyPage() {
                   <input required type="number" min={1} value={form.built_up_area_sqft} onChange={(e) => setForm({ ...form, built_up_area_sqft: e.target.value })} className="input-premium mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Property Age (years)</label>
-                  <input type="number" min={0} value={form.property_age_years} onChange={(e) => setForm({ ...form, property_age_years: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Building Age</label>
+                  <select
+                    value={form.building_age}
+                    onChange={(e) => setForm({ ...form, building_age: e.target.value })}
+                    className="input-premium mt-1"
+                  >
+                    {BUILDING_AGE_OPTIONS.map((age) => (
+                      <option key={age} value={age}>
+                        {age}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-[var(--color-text-muted)]">Furnishing</label>
@@ -620,6 +645,16 @@ export default function FreePostPropertyPage() {
                   </label>
                   <input required type="number" min={1} value={form.price_inr} onChange={(e) => setForm({ ...form, price_inr: e.target.value })} className="input-premium mt-1" />
                 </div>
+              </div>
+              <div>
+                <label className="flex items-center gap-2 rounded-xl border p-3 text-xs font-bold cursor-pointer" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                  <input
+                    type="checkbox"
+                    checked={form.is_resale}
+                    onChange={(e) => setForm({ ...form, is_resale: e.target.checked })}
+                  />
+                  Mark as Resale Property
+                </label>
               </div>
               <div>
                 <label className="text-xs font-semibold text-[var(--color-text-muted)]">Description (minimum 20 characters) *</label>
@@ -738,16 +773,13 @@ export default function FreePostPropertyPage() {
                   </div>
                   <form onSubmit={handleQuickAuth} className="grid gap-2.5 sm:grid-cols-2">
                     {authMode === "register" && (
-                      <>
-                        <input required placeholder="Full Name" value={authForm.full_name} onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })} className="input-premium" />
-                        <input required placeholder="Mobile (+91...)" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} className="input-premium" />
-                      </>
+                      <input required placeholder="Full Name" value={authForm.full_name} onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })} className="input-premium" />
                     )}
-                    <input required type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} className="input-premium" />
+                    <input required placeholder="Mobile (+91...)" value={authForm.phone} onChange={(e) => setAuthForm({ ...authForm, phone: e.target.value })} className="input-premium" />
                     <input required type="password" minLength={8} placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} className="input-premium" />
                     <div className="sm:col-span-2">
                       <button type="submit" className="btn-gradient-primary !py-2 text-xs">
-                        {authMode === "register" ? "Create Account & Autofill" : "Login & Autofill"}
+                        {authMode === "register" ? "Create Account & Verify Mobile OTP" : "Login with Mobile OTP"}
                       </button>
                     </div>
                   </form>
@@ -764,8 +796,8 @@ export default function FreePostPropertyPage() {
                   <input required value={form.owner_contact_phone} onChange={(e) => setForm({ ...form, owner_contact_phone: e.target.value })} className="input-premium mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Email Address *</label>
-                  <input required type="email" value={form.owner_contact_email} onChange={(e) => setForm({ ...form, owner_contact_email: e.target.value })} className="input-premium mt-1" />
+                  <label className="text-xs font-semibold text-[var(--color-text-muted)]">Email Address (optional)</label>
+                  <input type="email" value={form.owner_contact_email} onChange={(e) => setForm({ ...form, owner_contact_email: e.target.value })} className="input-premium mt-1" />
                 </div>
               </div>
 

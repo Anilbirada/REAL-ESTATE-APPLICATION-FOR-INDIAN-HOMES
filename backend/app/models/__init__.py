@@ -1,4 +1,4 @@
-from app.models.users import Role, Permission, User, UserProfile, UserSession, role_permissions
+from app.models.users import Role, Permission, User, UserProfile, PendingRegistration, UserSession, role_permissions
 from app.models.locations import State, City, Region, Location
 from app.models.actors import Builder, Agent, Owner, Buyer, Tenant
 from app.models.properties import (
@@ -43,6 +43,7 @@ __all__ = [
     "Permission",
     "User",
     "UserProfile",
+    "PendingRegistration",
     "UserSession",
     "role_permissions",
     "State",

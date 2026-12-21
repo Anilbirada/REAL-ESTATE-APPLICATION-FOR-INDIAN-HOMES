@@ -1,10 +1,17 @@
-"""Configurable SMS provider integration for Mobile OTP delivery.
+"""Configurable SMS provider integration for Registration, Login, and Password Recovery Mobile OTP delivery.
 Never logs OTP values. When SMS_PROVIDER_URL is configured, dispatches via HTTP POST.
-In non-production environments without an SMS gateway, returns dev preview flags without claiming live SMS delivery.
+Never reports delivery success if SMS gateway is unconfigured or rejects the request.
 """
 from typing import Tuple
 import httpx
 from app.core.config import settings
+
+SMS_PURPOSE_TEMPLATES = {
+    "register_mobile": "Your INDIAN HOMES PROPERTIES registration OTP is {otp}. Valid for 5 minutes. Do not share it.",
+    "login_otp": "Your INDIAN HOMES PROPERTIES login OTP is {otp}. Valid for 5 minutes. Do not share it.",
+    "password_reset": "Your INDIAN HOMES PROPERTIES password reset OTP is {otp}. Valid for 5 minutes. Do not share it.",
+    "verify_contact_mobile": "Your INDIAN HOMES PROPERTIES mobile verification OTP is {otp}. Valid for 5 minutes.",
+}
 
 
 def is_sms_provider_configured() -> bool:
@@ -16,10 +23,11 @@ def send_sms_otp(phone: str, otp_code: str, purpose: str = "password_reset") -> 
     if not is_sms_provider_configured():
         return False, "unconfigured"
 
+    template = SMS_PURPOSE_TEMPLATES.get(purpose, SMS_PURPOSE_TEMPLATES["password_reset"])
     payload = {
         "to": phone,
         "sender": settings.SMS_SENDER_ID,
-        "message": f"Your INDIAN HOMES PROPERTIES verification OTP is {otp_code}. Valid for 5 minutes. Do not share it.",
+        "message": template.format(otp=otp_code),
         "purpose": purpose,
     }
     headers = {"Content-Type": "application/json"}
@@ -31,5 +39,9 @@ def send_sms_otp(phone: str, otp_code: str, purpose: str = "password_reset") -> 
             resp = client.post(settings.SMS_PROVIDER_URL, json=payload, headers=headers)
             resp.raise_for_status()
         return True, "sms_gateway"
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            return False, "rate_limited"
+        return False, "gateway_error"
     except Exception:
         return False, "gateway_error"

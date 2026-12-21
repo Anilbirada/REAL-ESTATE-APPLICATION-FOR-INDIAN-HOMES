@@ -5,14 +5,67 @@ from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 # --- Auth & Users ---
 class UserRegister(BaseModel):
-    email: EmailStr
+    email: Optional[EmailStr] = None
     full_name: str = Field(min_length=2, max_length=150)
     phone: str = Field(min_length=1, max_length=20)
     country_code: str = Field(default="+91", max_length=8)
     password: str = Field(min_length=8, max_length=128)
+    confirm_password: Optional[str] = Field(default=None, max_length=128)
     role: str = Field(default="buyer")  # buyer, owner, agent, builder, tenant
     terms_accepted: bool = True
     terms_version: str = Field(default="2026.1", max_length=30)
+
+
+class RegisterInitiateResponse(BaseModel):
+    registration_token: str
+    masked_email: Optional[str] = None
+    masked_mobile: str
+    email_verified: bool = False
+    mobile_verified: bool = False
+    cooldown_seconds: int = 60
+    expires_in_seconds: int = 300
+    message: str
+
+
+class RegisterOtpVerifyRequest(BaseModel):
+    registration_token: str
+    otp_code: str = Field(min_length=6, max_length=10)
+
+
+class RegisterOtpResendRequest(BaseModel):
+    registration_token: str
+    channel: str = Field(pattern="^(email|sms)$")
+
+
+class RegisterContactUpdateRequest(BaseModel):
+    registration_token: str
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    country_code: str = Field(default="+91", max_length=8)
+
+
+class LoginChallengeResponse(BaseModel):
+    otp_required: bool = True
+    challenge_token: str
+    channel: str
+    masked_email: Optional[str] = None
+    masked_mobile: Optional[str] = None
+    email_verified: bool
+    mobile_verified: bool
+    cooldown_seconds: int = 60
+    expires_in_seconds: int = 300
+    message: str
+
+
+class LoginOtpVerifyRequest(BaseModel):
+    challenge_token: str
+    otp_code: str = Field(min_length=6, max_length=10)
+    channel: str = Field(default="sms", pattern="^(email|sms)$")
+
+
+class LoginOtpResendRequest(BaseModel):
+    challenge_token: str
+    channel: str = Field(default="sms", pattern="^(email|sms)$")
 
 
 class UserLogin(BaseModel):
@@ -82,13 +135,16 @@ class ProfileUpdate(BaseModel):
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
-    email: str
+    email: Optional[str] = None
     full_name: str
     phone: Optional[str] = None
     role: str
     role_display: str
     is_active: bool
     is_verified: bool
+    email_verified: bool = False
+    mobile_verified: bool = False
+    account_status: str = "active"
     is_suspended: bool
     is_demo: bool = False
     terms_version: Optional[str] = None
@@ -112,6 +168,8 @@ class PropertyCreate(BaseModel):
     posted_by_type: str = Field(default="owner", pattern="^(owner|agent|builder|tenant|buyer)$")
     is_zero_brokerage: bool = False
     is_recently_launched: bool = False
+    is_company_managed: bool = False
+    is_resale: bool = False
     property_subtype: Optional[str] = None
     preferred_tenants: Optional[str] = None
     owner_contact_name: Optional[str] = None
@@ -144,6 +202,7 @@ class PropertyCreate(BaseModel):
     floor_number: Optional[int] = None
     total_floors: Optional[int] = None
     property_age_years: int = Field(default=0, ge=0, le=100)
+    building_age: Optional[str] = Field(default=None, max_length=40)
     possession_status: str = Field(default="ready_to_move", pattern="^(ready_to_move|under_construction)$")
     rera_registered: bool = False
     rera_number: Optional[str] = None
@@ -176,10 +235,14 @@ class PropertyUpdate(BaseModel):
     parking_type: Optional[str] = None
     floor_number: Optional[int] = None
     total_floors: Optional[int] = None
+    property_age_years: Optional[int] = Field(default=None, ge=0, le=100)
+    building_age: Optional[str] = Field(default=None, max_length=40)
     possession_status: Optional[str] = None
     rera_registered: Optional[bool] = None
     rera_number: Optional[str] = None
     is_featured: Optional[bool] = None
+    is_company_managed: Optional[bool] = None
+    is_resale: Optional[bool] = None
     agent_id: Optional[int] = None
     region_id: Optional[int] = None
     location_id: Optional[int] = None
@@ -193,8 +256,12 @@ class PropertyUpdate(BaseModel):
 
 
 class PropertyModeration(BaseModel):
-    action: str = Field(pattern="^(approve|reject|verify|publish|unpublish|hide|suspend|toggle_zero_brokerage|toggle_recently_launched)$")
+    action: str = Field(pattern="^(approve|reject|verify|publish|unpublish|hide|suspend|toggle_zero_brokerage|toggle_recently_launched|toggle_company_managed|toggle_resale)$")
     reason: Optional[str] = None
+
+
+class PropertyImageReorderRequest(BaseModel):
+    image_ids: list[int] = Field(min_length=1)
 
 
 class PropertyReportCreate(BaseModel):

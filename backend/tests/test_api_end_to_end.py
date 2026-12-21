@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from tests.conftest import login_as
+from tests.conftest import login_as, register_verified_user, login_with_otp
 
 
 def test_health_and_seeded_30_demo_properties(client):
@@ -33,18 +33,15 @@ def test_public_locations_agents_builders_testimonials(client):
 
 
 def test_auth_register_login_refresh_profile_logout(client):
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "newbuyer@example.com",
-            "full_name": "Test Buyer",
-            "phone": "+91-9899999999",
-            "password": "StrongPassword@123",
-            "role": "buyer",
-        },
+    register_verified_user(
+        client,
+        email="newbuyer@example.com",
+        full_name="Test Buyer",
+        phone="+91-9899999999",
+        password="StrongPassword@123",
+        role="buyer",
     )
-    assert reg.status_code == 201, reg.text
-    tokens = reg.json()
+    tokens = login_with_otp(client, identifier="newbuyer@example.com", password="StrongPassword@123")
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
     # Prevent public admin registration

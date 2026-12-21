@@ -1,13 +1,14 @@
 import os
 from pathlib import Path
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import text, select, inspect as sa_inspect
 
 from app.core.config import settings
-from app.db.session import SessionLocal, get_db
+from app.db.session import SessionLocal, get_db, Base, engine
+import app.models  # noqa: F401 - register all SQLAlchemy models
 from app.api.v1 import auth, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads
 from app.api.v1.admin import get_public_site_config
 
@@ -29,30 +30,91 @@ app.add_middleware(
 )
 
 
+def _ensure_schema_columns() -> None:
+    """Idempotently ensure columns from recent migrations exist on both SQLite and PostgreSQL."""
+    is_pg = not settings.DATABASE_URL.startswith("sqlite")
+    bool_false = "FALSE" if is_pg else "0"
+    blob_type = "BYTEA" if is_pg else "BLOB"
+    ts_type = "TIMESTAMPTZ" if is_pg else "DATETIME"
+
+    required: dict[str, list[tuple[str, str]]] = {
+        "users": [
+            ("email_verified", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("mobile_verified", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("account_status", "VARCHAR(30) NOT NULL DEFAULT 'active'"),
+            ("normalized_email", "VARCHAR(255)"),
+            ("normalized_mobile", "VARCHAR(25)"),
+        ],
+        "recovery_otps": [
+            ("verified_at", ts_type),
+            ("locked_until", ts_type),
+        ],
+        "properties": [
+            ("building_age", "VARCHAR(40)"),
+            ("is_company_managed", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("is_resale", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+        ],
+        "property_images": [
+            ("mime_type", "VARCHAR(80)"),
+            ("image_data", blob_type),
+        ],
+    }
+
+    try:
+        insp = sa_inspect(engine)
+        existing_tables = set(insp.get_table_names())
+        with engine.begin() as conn:
+            for table, cols in required.items():
+                if table not in existing_tables:
+                    continue
+                existing_cols = {c["name"] for c in insp.get_columns(table)}
+                for col_name, col_ddl in cols:
+                    if col_name not in existing_cols:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl}"))
+    except Exception as exc:
+        print(f"[vercel-bootstrap] schema column sync warning: {exc}")
+
+
 def _bootstrap_vercel_db() -> None:
-    """Auto-initialize and seed the database on Vercel if tables/seed rows are not yet present."""
+    """Auto-initialize schema and reference locations on Vercel without ever seeding demo accounts in production."""
     if os.environ.get("VERCEL") != "1":
         return
-    if settings.DATABASE_URL.startswith("sqlite"):
-        db_file = Path("/tmp/indian_homes.db")
-        if db_file.exists() and db_file.stat().st_size > 4096:
-            return
-    else:
-        # For external PostgreSQL: skip full seeding if roles already exist,
-        # but ensure expanded Bengaluru localities (109) are present
-        try:
-            with SessionLocal() as db:
-                count = db.execute(text("SELECT COUNT(*) FROM roles")).scalar()
-                if count and count > 0:
-                    loc_count = db.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
-                    if loc_count < 100:
-                        from app.db.bengaluru_seed import seed_bengaluru_ecosystem
-                        seed_bengaluru_ecosystem(db)
-                        db.commit()
-                    return
-        except Exception:
-            # Table doesn't exist yet — proceed to create tables & seed once
-            pass
+
+    try:
+        Base.metadata.create_all(bind=engine)
+        _ensure_schema_columns()
+    except Exception as exc:
+        print(f"[vercel-bootstrap] schema init warning: {exc}")
+
+    # Always ensure reference Bengaluru locations and base roles exist (never demo user accounts in production)
+    try:
+        with SessionLocal() as db:
+            from app.models.users import Role
+            role_count = db.execute(text("SELECT COUNT(*) FROM roles")).scalar() or 0
+            if role_count == 0:
+                for rname, rdisp in [
+                    ("super_admin", "Super Admin"),
+                    ("admin", "Administrator"),
+                    ("property_manager", "Property Manager"),
+                    ("sales_manager", "Sales Manager"),
+                    ("agent", "Real Estate Agent"),
+                    ("builder", "Builder / Developer"),
+                    ("owner", "Property Owner"),
+                    ("buyer", "Buyer"),
+                    ("tenant", "Tenant"),
+                    ("advertiser", "Advertiser"),
+                ]:
+                    db.add(Role(name=rname, display_name=rdisp))
+                db.flush()
+
+            loc_count = db.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
+            if loc_count < 100:
+                from app.db.bengaluru_seed import seed_bengaluru_ecosystem
+                seed_bengaluru_ecosystem(db)
+            db.commit()
+    except Exception as exc:
+        print(f"[vercel-bootstrap] reference data warning: {exc}")
+
     if settings.APP_ENV == "production" or os.environ.get("VERCEL_ENV") == "production":
         # Production must never auto-seed demo accounts or hardcoded demo passwords
         return
@@ -86,6 +148,41 @@ async def add_security_headers(request: Request, call_next):
 
 upload_path = Path(settings.UPLOAD_DIR)
 upload_path.mkdir(parents=True, exist_ok=True)
+
+
+@app.get("/uploads/properties/{filename}", tags=["Media"])
+def serve_property_image(filename: str):
+    safe_name = Path(filename).name
+    disk_file = upload_path / "properties" / safe_name
+    if disk_file.is_file():
+        ext = disk_file.suffix.lower()
+        media = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".avif": "image/avif",
+        }.get(ext, "application/octet-stream")
+        return Response(
+            content=disk_file.read_bytes(),
+            media_type=media,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+    from app.models.properties import PropertyImage
+    with SessionLocal() as db:
+        img = db.scalar(
+            select(PropertyImage).where(PropertyImage.image_url == f"/uploads/properties/{safe_name}")
+        )
+        if img and img.image_data:
+            return Response(
+                content=img.image_data,
+                media_type=img.mime_type or "image/jpeg",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+    raise HTTPException(status_code=404, detail="Image not found")
+
+
 app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
 
 api_prefix = settings.API_V1_PREFIX

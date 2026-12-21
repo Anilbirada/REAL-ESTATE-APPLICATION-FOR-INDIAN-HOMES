@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  BedDouble, Bath, Maximize2, MapPin, Heart, GitCompareArrows, ShieldCheck, Sparkles, CheckCircle2,
+  BedDouble, Bath, Maximize2, MapPin, Heart, ShieldCheck, Sparkles, CheckCircle2, Calendar,
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -22,6 +22,9 @@ export interface PropertySummary {
   is_luxury: boolean;
   is_recently_launched?: boolean;
   is_zero_brokerage?: boolean;
+  is_company_managed?: boolean;
+  is_resale?: boolean;
+  building_age?: string | null;
   is_verified: boolean;
   is_demo: boolean;
   city_name: string;
@@ -46,14 +49,17 @@ export default function PropertyCard({
   property: PropertySummary;
   layout?: "grid" | "list";
 }) {
-  const { user, wishlistIds, compareIds, toggleWishlist, toggleCompare } = useAuth();
+  const { user, wishlistIds, toggleWishlist } = useAuth();
   const router = useRouter();
   const [imgSrc, setImgSrc] = useState(resolveImageUrl(property.primary_image));
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
+  useEffect(() => {
+    setImgSrc(resolveImageUrl(property.primary_image));
+  }, [property.primary_image]);
+
   const isWishlisted = wishlistIds.includes(property.id);
-  const isCompared = compareIds.includes(property.id);
 
   const handleWishlist = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -76,13 +82,6 @@ export default function PropertyCard({
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleCompare = async (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (!user) { router.push("/login"); return; }
-    setBusy(true);
-    try { await toggleCompare(property.id); } catch (err: any) { alert(err.message); } finally { setBusy(false); }
   };
 
   const categoryLabel = property.category.replace("_", " ").replace(/\b\w/g, (l) => l.toUpperCase());
@@ -126,6 +125,16 @@ export default function PropertyCard({
           >
             {listingBadge}
           </span>
+          {property.is_company_managed && (
+            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+              Maintained by Us
+            </span>
+          )}
+          {property.is_resale && (
+            <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
+              Resale
+            </span>
+          )}
           {property.is_zero_brokerage && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
               <CheckCircle2 className="h-3 w-3" /> Zero Brokerage
@@ -162,18 +171,6 @@ export default function PropertyCard({
             }`}
           >
             <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
-          </button>
-          <button
-            type="button"
-            onClick={handleCompare}
-            disabled={busy}
-            title="Compare Property"
-            aria-label="Compare Property"
-            className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition ${
-              isCompared ? "bg-purple-600 text-white" : "bg-white/95 text-slate-800 hover:bg-purple-50 hover:text-purple-600"
-            }`}
-          >
-            <GitCompareArrows className="h-4 w-4" />
           </button>
         </div>
 
@@ -249,6 +246,11 @@ export default function PropertyCard({
                 {property.furnishing_status.replace(/_/g, " ")}
               </span>
             )}
+            {property.building_age && (
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} /> {property.building_age}
+              </span>
+            )}
           </div>
         </div>
 
@@ -257,25 +259,12 @@ export default function PropertyCard({
             {property.is_luxury && <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--color-accent)" }} />}
             {categoryLabel}
           </span>
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/property/${property.slug}#contact-owner`}
-              className="rounded-lg border px-2.5 py-1.5 text-xs font-bold transition hover:opacity-85"
-              style={{
-                borderColor: "var(--color-border)",
-                backgroundColor: "var(--color-surface)",
-                color: "var(--color-text)",
-              }}
-            >
-              Contact Owner
-            </Link>
-            <Link
-              href={`/property/${property.slug}`}
-              className="btn-gradient-primary !px-3 !py-1.5 text-xs font-bold"
-            >
-              View Details
-            </Link>
-          </div>
+          <Link
+            href={`/property/${property.slug}`}
+            className="btn-gradient-primary !px-3.5 !py-1.5 text-xs font-bold"
+          >
+            View Details
+          </Link>
         </div>
       </div>
     </div>

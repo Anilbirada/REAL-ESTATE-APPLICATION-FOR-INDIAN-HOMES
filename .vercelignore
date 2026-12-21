@@ -8,9 +8,12 @@ backend/.venv
 backend/__pycache__
 backend/**/__pycache__
 backend/.pytest_cache
+backend/.pytest_tmp
 backend/.coverage
 backend/indian_homes.db
+backend/indian_homes.db.backup_*
 backend/uploads
 *.db
+*.backup_*
 *.log
 .DS_Store

@@ -4,7 +4,7 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  Bell, Heart, GitCompareArrows, Menu, X, PlusCircle, LayoutDashboard, LogOut, UserCircle2, ChevronDown, Megaphone,
+  Bell, Heart, Menu, X, PlusCircle, LayoutDashboard, LogOut, UserCircle2, ChevronDown, Megaphone,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -13,8 +13,10 @@ import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
+  { href: "/properties?company_managed=true", label: "Properties Maintained by Us" },
   { href: "/properties?listing_type=buy", label: "Buy" },
   { href: "/properties?listing_type=rent", label: "Rent" },
+  { href: "/properties?is_resale=true", label: "Resale" },
   { href: "/properties?property_group=commercial", label: "Commercial" },
   { href: "/projects", label: "Projects" },
   { href: "/about", label: "About Us" },
@@ -26,6 +28,8 @@ function DesktopNavLinks() {
   const searchParams = useSearchParams();
   const activeListing = searchParams.get("listing_type") || "";
   const activeGroup = searchParams.get("property_group") || "";
+  const activeCompanyManaged = searchParams.get("company_managed") === "true";
+  const activeResale = searchParams.get("is_resale") === "true";
 
   const isLinkActive = (href: string) => {
     const [basePath, queryStr] = href.split("?");
@@ -35,13 +39,17 @@ function DesktopNavLinks() {
     const targetParams = new URLSearchParams(queryStr);
     const targetListing = targetParams.get("listing_type");
     const targetGroup = targetParams.get("property_group");
+    const targetCompanyManaged = targetParams.get("company_managed") === "true";
+    const targetResale = targetParams.get("is_resale") === "true";
+    if (targetCompanyManaged) return activeCompanyManaged;
+    if (targetResale) return activeResale;
     if (targetGroup === "commercial") return activeGroup === "commercial";
-    if (targetListing) return activeListing === targetListing && activeGroup !== "commercial";
+    if (targetListing) return activeListing === targetListing && activeGroup !== "commercial" && !activeCompanyManaged && !activeResale;
     return false;
   };
 
   return (
-    <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Main Navigation">
+    <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto xl:flex" style={{ scrollbarWidth: "none" }} aria-label="Main Navigation">
       {NAV_LINKS.map((link) => {
         const active = isLinkActive(link.href);
         return (
@@ -49,7 +57,7 @@ function DesktopNavLinks() {
             key={link.label}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`relative rounded-lg px-2.5 py-2 text-[13px] font-bold whitespace-nowrap transition-all duration-150 ${
+            className={`relative rounded-lg px-1.5 py-1.5 text-xs font-bold whitespace-nowrap transition-all duration-150 2xl:px-2.5 2xl:text-[13px] ${
               active ? "shadow-sm ring-1 ring-[var(--color-accent)]" : "hover:opacity-85"
             }`}
             style={{
@@ -72,7 +80,7 @@ function DesktopNavLinks() {
 }
 
 export default function Navbar() {
-  const { user, wishlistIds, compareIds, unreadNotifications, logout } = useAuth();
+  const { user, wishlistIds, unreadNotifications, logout } = useAuth();
   const { theme } = useTheme();
   const { config } = useSiteConfig();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -115,27 +123,9 @@ export default function Navbar() {
           <DesktopNavLinks />
         </Suspense>
 
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
           {/* Working 4-Theme Switcher */}
           <ThemeSwitcher variant="dropdown" />
-
-          <Link
-            href="/compare"
-            title="Compare Properties"
-            className="relative rounded-xl border p-2 transition hover:opacity-80"
-            style={{
-              borderColor: "var(--color-nav-border)",
-              backgroundColor: "var(--color-nav-chip-bg)",
-              color: "var(--color-nav-text)",
-            }}
-          >
-            <GitCompareArrows className="h-4 w-4" />
-            {compareIds.length > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-purple-600 text-[10px] font-bold text-white">
-                {compareIds.length}
-              </span>
-            )}
-          </Link>
 
           <Link
             href="/dashboard?tab=wishlist"
@@ -176,8 +166,8 @@ export default function Navbar() {
           )}
 
           {/* Prominent FREE Property Posting CTA */}
-          <Link href="/post-property" className="btn-gradient-emerald !px-3.5 !py-2 text-xs font-extrabold tracking-wide whitespace-nowrap">
-            <PlusCircle className="h-4 w-4" />
+          <Link href="/post-property" className="btn-gradient-emerald !px-2.5 !py-2 text-xs font-extrabold tracking-wide whitespace-nowrap 2xl:!px-3">
+            <PlusCircle className="h-4 w-4 shrink-0" />
             POST PROPERTY FREE
           </Link>
 
@@ -185,6 +175,8 @@ export default function Navbar() {
             <div className="relative">
               <button
                 onClick={() => setMenuOpen((o) => !o)}
+                title={user.full_name}
+                data-testid="navbar-user-btn"
                 className="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition hover:opacity-90"
                 style={{
                   borderColor: "var(--color-nav-border)",
@@ -192,9 +184,9 @@ export default function Navbar() {
                   color: "var(--color-nav-text)",
                 }}
               >
-                <UserCircle2 className="h-5 w-5" style={{ color: "var(--color-accent)" }} />
-                <span className="max-w-[92px] truncate">{user.full_name.split(" ")[0]}</span>
-                <ChevronDown className="h-4 w-4 opacity-75" />
+                <UserCircle2 className="h-5 w-5 shrink-0" style={{ color: "var(--color-accent)" }} />
+                <span className="max-w-[160px] truncate">{user.full_name}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-75" />
               </button>
               {menuOpen && (
                 <div
@@ -228,9 +220,10 @@ export default function Navbar() {
               )}
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <Link
                 href="/login"
+                data-testid="navbar-login-btn"
                 className="rounded-xl border px-3 py-2 text-xs font-bold whitespace-nowrap transition hover:opacity-85"
                 style={{
                   borderColor: "var(--color-nav-border)",
@@ -240,14 +233,18 @@ export default function Navbar() {
               >
                 Login
               </Link>
-              <Link href="/register" className="btn-gradient-primary !px-3.5 !py-2 text-xs whitespace-nowrap">
+              <Link
+                href="/register"
+                data-testid="navbar-register-btn"
+                className="btn-gradient-primary !px-3.5 !py-2 text-xs whitespace-nowrap"
+              >
                 Register
               </Link>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex shrink-0 items-center gap-2 xl:hidden">
           <ThemeSwitcher variant="dropdown" />
           <button
             onClick={() => setMobileOpen((o) => !o)}
@@ -266,7 +263,7 @@ export default function Navbar() {
 
       {mobileOpen && (
         <div
-          className="border-t px-4 py-4 shadow-xl lg:hidden"
+          className="border-t px-4 py-4 shadow-xl xl:hidden"
           style={{
             borderColor: "var(--color-border)",
             backgroundColor: "var(--color-card)",
@@ -305,7 +302,7 @@ export default function Navbar() {
                 </>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <Link href="/login" onClick={() => setMobileOpen(false)} className="btn-outline-light">Sign In</Link>
+                  <Link href="/login" onClick={() => setMobileOpen(false)} className="btn-outline-light">Login</Link>
                   <Link href="/register" onClick={() => setMobileOpen(false)} className="btn-gradient-primary">Register</Link>
                 </div>
               )}

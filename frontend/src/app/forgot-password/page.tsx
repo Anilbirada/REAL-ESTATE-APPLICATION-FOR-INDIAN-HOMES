@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
   const { config } = useSiteConfig();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [channel, setChannel] = useState<"email" | "sms">("email");
+  const [channel, setChannel] = useState<"email" | "sms">("sms");
   const [identifier, setIdentifier] = useState("");
   const [countryCode, setCountryCode] = useState("+91");
   const [otpCode, setOtpCode] = useState("");

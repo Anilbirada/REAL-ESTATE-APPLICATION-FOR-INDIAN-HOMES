@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy import (
-    String, Boolean, DateTime, ForeignKey, Integer, Float, Text, Numeric, UniqueConstraint, Index
+    String, Boolean, DateTime, ForeignKey, Integer, Float, Text, Numeric, LargeBinary, UniqueConstraint, Index
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
@@ -44,6 +44,8 @@ class Property(Base):
     is_recently_launched: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     is_zero_brokerage: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     is_free_listing: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_company_managed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    is_resale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     property_subtype: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
     preferred_tenants: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     owner_contact_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
@@ -89,6 +91,7 @@ class Property(Base):
     floor_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     total_floors: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     property_age_years: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    building_age: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
     possession_status: Mapped[str] = mapped_column(String(30), default="ready_to_move", nullable=False)  # ready_to_move, under_construction
     rera_registered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     rera_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
@@ -116,7 +119,7 @@ class Property(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     images: Mapped[list["PropertyImage"]] = relationship(
-        back_populates="property", cascade="all, delete-orphan", order_by="PropertyImage.sort_order", lazy="selectin"
+        back_populates="property", cascade="all, delete-orphan", order_by="PropertyImage.sort_order, PropertyImage.id", lazy="selectin"
     )
     property_amenities: Mapped[list["PropertyAmenity"]] = relationship(
         back_populates="property", cascade="all, delete-orphan", lazy="selectin"
@@ -137,6 +140,8 @@ class PropertyImage(Base):
     property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), nullable=False, index=True)
     image_url: Mapped[str] = mapped_column(String(600), nullable=False)
     caption: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    image_data: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

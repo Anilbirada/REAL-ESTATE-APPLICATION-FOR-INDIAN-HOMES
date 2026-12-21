@@ -154,16 +154,38 @@ def generate_secure_token(length: int = 32) -> str:
     return secrets.token_urlsafe(length)
 
 
-def hash_otp(otp_code: str, target: str) -> str:
-    """Compute keyed HMAC-SHA256 hash of an OTP bound to its normalized target."""
+def hash_otp(otp_code: str, target: str, purpose: str = "") -> str:
+    """Compute keyed HMAC-SHA256 hash of an OTP bound to its purpose and normalized target."""
     key = settings.SECRET_KEY.encode("utf-8")
-    msg = f"{target.strip().lower()}|{otp_code.strip()}".encode("utf-8")
+    scope = f"{purpose.strip().lower()}:{target.strip().lower()}" if purpose else target.strip().lower()
+    msg = f"{scope}|{otp_code.strip()}".encode("utf-8")
     return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
-def verify_otp_hash(otp_code: str, target: str, stored_hash: str) -> bool:
-    expected = hash_otp(otp_code, target)
+def verify_otp_hash(otp_code: str, target: str, stored_hash: str, purpose: str = "") -> bool:
+    expected = hash_otp(otp_code, target, purpose=purpose)
     return hmac.compare_digest(expected, stored_hash)
+
+
+def mask_email(email: Optional[str]) -> str:
+    """Mask email for display, e.g. an***@gmail.com."""
+    if not email or "@" not in email:
+        return ""
+    local, domain = email.strip().split("@", 1)
+    prefix = local[:2] if len(local) >= 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
+def mask_phone(phone: Optional[str]) -> str:
+    """Mask mobile number for display, e.g. +91 ******3210."""
+    if not phone:
+        return ""
+    clean = phone.strip()
+    if clean.startswith("+91") and len(clean) >= 7:
+        return f"+91 ******{clean[-4:]}"
+    if len(clean) >= 4:
+        return f"{'*' * max(4, len(clean) - 4)}{clean[-4:]}"
+    return "****"
 
 
 def validate_password_strength(password: str) -> tuple[bool, str]:

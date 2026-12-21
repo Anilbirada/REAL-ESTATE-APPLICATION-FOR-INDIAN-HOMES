@@ -5,8 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   MapPin, BedDouble, Bath, Maximize2, Car, Compass, Building, Layers, Calendar,
-  Phone, MessageCircle, Heart, GitCompareArrows, Share2, ShieldCheck, CheckCircle2,
-  School, Hospital, ShoppingBag, Train, Star, CreditCard, AlertTriangle,
+  Phone, MessageCircle, Heart, Share2, ShieldCheck, CheckCircle2,
+  School, Hospital, ShoppingBag, Train, Star, AlertTriangle, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { apiFetch, resolveImageUrl, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -17,34 +17,25 @@ import AdSlot from "@/components/AdSlot";
 export default function PropertyDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const { user, wishlistIds, compareIds, toggleWishlist, toggleCompare } = useAuth();
+  const { user, wishlistIds, toggleWishlist } = useAuth();
 
   const [prop, setProp] = useState<any>(null);
   const [activeImage, setActiveImage] = useState(0);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Forms
-  const [enquiry, setEnquiry] = useState({ name: "", email: "", phone: "", message: "" });
-  const [enquiryMsg, setEnquiryMsg] = useState("");
+  // Site Visit Form
   const [visit, setVisit] = useState({
     visitor_name: "", visitor_email: "", visitor_phone: "",
     visit_date: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10),
     time_slot: "10:00-11:00", notes: "",
   });
   const [visitMsg, setVisitMsg] = useState("");
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [bookingAmount, setBookingAmount] = useState("100000");
-  const [bookingMsg, setBookingMsg] = useState("");
-  const [activeTab, setActiveTab] = useState<"enquiry" | "visit">("enquiry");
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState("spam");
-  const [reportMsg, setReportMsg] = useState("");
 
   useEffect(() => {
     if (user) {
-      setEnquiry((e) => ({ ...e, name: user.full_name, email: user.email, phone: user.phone || "" }));
-      setVisit((v) => ({ ...v, visitor_name: user.full_name, visitor_email: user.email, visitor_phone: user.phone || "" }));
+      setVisit((v) => ({ ...v, visitor_name: user.full_name, visitor_email: user.email || "", visitor_phone: user.phone || "" }));
     }
   }, [user]);
 
@@ -83,27 +74,22 @@ export default function PropertyDetailPage() {
 
   const images = prop.images?.length ? prop.images : [{ image_url: "/placeholder-property.svg", caption: prop.title }];
   const isWishlisted = wishlistIds.includes(prop.id);
-  const isCompared = compareIds.includes(prop.id);
 
-  const handleEnquirySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setEnquiryMsg("");
-    try {
-      const res = await apiFetch("/enquiries", {
-        method: "POST",
-        body: JSON.stringify({
-          property_id: prop.id,
-          name: enquiry.name,
-          email: enquiry.email,
-          phone: enquiry.phone,
-          enquiry_type: "contact_owner",
-          message: enquiry.message || `I am interested in ${prop.title}. Please contact me.`,
-        }),
-      });
-      setEnquiryMsg(`✓ ${res.message} (Lead #${res.lead_id})`);
-    } catch (err: any) {
-      setEnquiryMsg(`Error: ${err.message}`);
+  const prevImage = () => setActiveImage((i) => (i - 1 + images.length) % images.length);
+  const nextImage = () => setActiveImage((i) => (i + 1) % images.length);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchStartX(e.touches[0]?.clientX ?? null);
+  };
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+    const diff = touchStartX - endX;
+    if (Math.abs(diff) > 40) {
+      if (diff > 0) nextImage();
+      else prevImage();
     }
+    setTouchStartX(null);
   };
 
   const handleVisitSubmit = async (e: React.FormEvent) => {
@@ -117,56 +103,6 @@ export default function PropertyDetailPage() {
       setVisitMsg(`✓ Site visit #${res.id} scheduled for ${res.visit_date} (${res.time_slot}).`);
     } catch (err: any) {
       setVisitMsg(`Error: ${err.message}`);
-    }
-  };
-
-  const handleBookingReserve = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-    setBookingMsg("");
-    try {
-      const bk = await apiFetch("/bookings", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({
-          property_id: prop.id,
-          customer_name: user.full_name,
-          customer_email: user.email,
-          customer_phone: user.phone || "+91-9800000000",
-          booking_amount_inr: Number(bookingAmount),
-          notes: "Online booking application from property page",
-        }),
-      });
-      // Initiate test-mode payment order
-      const order = await apiFetch("/payments/create-order", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({
-          booking_id: bk.id,
-          payment_category: "booking",
-          amount_inr: Number(bookingAmount),
-          payment_method: "upi",
-        }),
-      });
-      // Verify test-mode payment using HMAC signature
-      const verified = await apiFetch("/payments/verify", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({
-          payment_id: order.payment_id,
-          provider_order_id: order.provider_order_id,
-          provider_payment_id: order.test_checkout_hint.provider_payment_id,
-          signature: order.test_checkout_hint.signature,
-        }),
-      });
-      setBookingMsg(
-        `✓ Booking ${bk.booking_number} reserved! Test-mode receipt ${verified.receipt_number} generated (${formatINR(verified.amount_inr)}). View in your Dashboard.`
-      );
-    } catch (err: any) {
-      setBookingMsg(`Error: ${err.message}`);
     }
   };
 
@@ -287,47 +223,10 @@ export default function PropertyDetailPage() {
                 <Heart className={`h-4 w-4 ${isWishlisted ? "fill-current" : ""}`} />
                 {isWishlisted ? "Saved in Wishlist" : "Save to Wishlist"}
               </button>
-              <button
-                onClick={() => (user ? toggleCompare(prop.id) : router.push("/login"))}
-                className={`btn-outline-light !py-2 text-xs ${isCompared ? "!border-purple-300 !bg-purple-50 !text-purple-700" : ""}`}
-              >
-                <GitCompareArrows className="h-4 w-4" />
-                {isCompared ? "In Compare" : "Compare"}
-              </button>
               <button onClick={handleShare} className="btn-outline-light !py-2 text-xs">
                 <Share2 className="h-4 w-4" /> Share
               </button>
-              <button onClick={() => setReportOpen((o) => !o)} className="btn-outline-light !py-2 text-xs text-rose-600">
-                Report Listing
-              </button>
             </div>
-            {reportOpen && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs">
-                <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="rounded-lg border border-rose-200 bg-white px-2 py-1">
-                  <option value="spam">Spam / Fake Listing</option>
-                  <option value="broker_as_owner">Broker Posing as Owner</option>
-                  <option value="wrong_location">Wrong Location / Price</option>
-                  <option value="fraud">Suspected Fraud</option>
-                </select>
-                <button
-                  onClick={async () => {
-                    try {
-                      const r = await apiFetch(`/properties/${prop.id}/report`, {
-                        method: "POST",
-                        body: JSON.stringify({ reason: reportReason }),
-                      });
-                      setReportMsg(r.message);
-                    } catch (e: any) {
-                      setReportMsg(e.message);
-                    }
-                  }}
-                  className="rounded-lg bg-rose-600 px-3 py-1 font-bold text-white"
-                >
-                  Submit Report
-                </button>
-                {reportMsg && <span className="font-semibold text-rose-800">{reportMsg}</span>}
-              </div>
-            )}
             {/* Non-intrusive Sponsored Ad Sidebar Placement */}
             <AdSlot placement="property_detail" regionId={prop.region_id} variant="sidebar" />
           </div>
@@ -339,35 +238,72 @@ export default function PropertyDetailPage() {
           <div className="space-y-8 lg:col-span-8">
             {/* Image Gallery */}
             <div className="card-premium overflow-hidden p-3">
-              <div className="relative h-[380px] sm:h-[460px] w-full overflow-hidden rounded-2xl bg-slate-100">
+              <div
+                className="relative h-[320px] sm:h-[460px] w-full overflow-hidden rounded-2xl bg-slate-100 select-none"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
                 <img
                   src={resolveImageUrl(images[activeImage]?.image_url)}
-                  alt={images[activeImage]?.caption || prop.title}
-                  className="h-full w-full object-cover"
+                  alt={`${prop.title} - Photo ${activeImage + 1}`}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/placeholder-property.svg";
+                  }}
+                  className="h-full w-full object-cover transition-opacity duration-200"
                 />
-                {images[activeImage]?.caption && (
-                  <div className="absolute bottom-3 left-3 rounded-xl bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-800 backdrop-blur">
-                    {images[activeImage].caption}
-                  </div>
+                <span
+                  data-testid="gallery-image-count"
+                  className="absolute right-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-bold text-white backdrop-blur"
+                >
+                  {activeImage + 1} / {images.length}
+                </span>
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prevImage}
+                      aria-label="Previous photo"
+                      data-testid="gallery-prev-btn"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-slate-950/65 p-2 text-white shadow-lg backdrop-blur transition hover:bg-slate-950/90"
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextImage}
+                      aria-label="Next photo"
+                      data-testid="gallery-next-btn"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-slate-950/65 p-2 text-white shadow-lg backdrop-blur transition hover:bg-slate-950/90"
+                    >
+                      <ChevronRight className="h-5 w-5" />
+                    </button>
+                  </>
                 )}
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4">
-                {images.map((img: any, idx: number) => (
-                  <button
-                    key={idx}
-                    onClick={() => setActiveImage(idx)}
-                    className={`overflow-hidden rounded-xl border-2 transition ${
-                      activeImage === idx ? "border-blue-600 ring-2 ring-blue-200" : "border-transparent opacity-80 hover:opacity-100"
-                    }`}
-                  >
-                    <img
-                      src={resolveImageUrl(img.image_url)}
-                      alt={img.caption || `Image ${idx + 1}`}
-                      className="h-20 w-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
+              {images.length > 1 && (
+                <div className="mt-3 grid grid-cols-4 gap-2.5 sm:grid-cols-6">
+                  {images.map((img: any, idx: number) => (
+                    <button
+                      key={img.id || idx}
+                      type="button"
+                      onClick={() => setActiveImage(idx)}
+                      aria-label={`View photo ${idx + 1}`}
+                      className={`overflow-hidden rounded-xl border-2 transition ${
+                        activeImage === idx ? "border-blue-600 ring-2 ring-blue-200" : "border-transparent opacity-80 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={resolveImageUrl(img.image_url)}
+                        alt={`${prop.title} - Photo ${idx + 1}`}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = "/placeholder-property.svg";
+                        }}
+                        className="h-16 sm:h-20 w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Key Specifications */}
@@ -382,6 +318,7 @@ export default function PropertyDetailPage() {
                   { icon: Car, label: "Parking", value: `${prop.parking_count} (${prop.parking_type || "Covered"})` },
                   { icon: Compass, label: "Facing", value: prop.facing || "East" },
                   { icon: Layers, label: "Floor", value: prop.floor_number ? `${prop.floor_number} of ${prop.total_floors}` : "Ground" },
+                  { icon: Calendar, label: "Building Age", value: prop.building_age || "New Building" },
                   { icon: Building, label: "Possession", value: prop.possession_status.replace(/_/g, " ") },
                 ].map((spec) => (
                   <div key={spec.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
@@ -476,87 +413,30 @@ export default function PropertyDetailPage() {
               </div>
             )}
 
-            {/* Enquiry & Site Visit Tabs */}
+            {/* Schedule Site Visit */}
             <div id="contact-owner" className="card-premium p-5 scroll-mt-24">
-              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
-                <button
-                  onClick={() => setActiveTab("enquiry")}
-                  className={`rounded-lg py-2 text-xs font-bold transition ${
-                    activeTab === "enquiry" ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"
-                  }`}
-                >
-                  Send Enquiry
-                </button>
-                <button
-                  onClick={() => setActiveTab("visit")}
-                  className={`rounded-lg py-2 text-xs font-bold transition ${
-                    activeTab === "visit" ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"
-                  }`}
-                >
-                  Schedule Site Visit
-                </button>
-              </div>
-
-              {activeTab === "enquiry" ? (
-                <form onSubmit={handleEnquirySubmit} className="mt-4 space-y-3">
-                  <input required placeholder="Your Full Name" value={enquiry.name} onChange={(e) => setEnquiry({ ...enquiry, name: e.target.value })} className="input-premium" />
-                  <input required type="email" placeholder="Email Address" value={enquiry.email} onChange={(e) => setEnquiry({ ...enquiry, email: e.target.value })} className="input-premium" />
-                  <input required placeholder="Phone (+91...)" value={enquiry.phone} onChange={(e) => setEnquiry({ ...enquiry, phone: e.target.value })} className="input-premium" />
-                  <textarea rows={3} placeholder="I'd like more details about this property..." value={enquiry.message} onChange={(e) => setEnquiry({ ...enquiry, message: e.target.value })} className="input-premium" />
-                  <button type="submit" className="btn-gradient-primary w-full">Send Enquiry</button>
-                  {enquiryMsg && <p className="text-xs font-semibold text-emerald-700">{enquiryMsg}</p>}
-                </form>
-              ) : (
-                <form onSubmit={handleVisitSubmit} className="mt-4 space-y-3">
-                  <input required placeholder="Visitor Name" value={visit.visitor_name} onChange={(e) => setVisit({ ...visit, visitor_name: e.target.value })} className="input-premium" />
-                  <input required type="email" placeholder="Email Address" value={visit.visitor_email} onChange={(e) => setVisit({ ...visit, visitor_email: e.target.value })} className="input-premium" />
-                  <input required placeholder="Phone Number" value={visit.visitor_phone} onChange={(e) => setVisit({ ...visit, visitor_phone: e.target.value })} className="input-premium" />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input required type="date" value={visit.visit_date} onChange={(e) => setVisit({ ...visit, visit_date: e.target.value })} className="input-premium" />
-                    <select value={visit.time_slot} onChange={(e) => setVisit({ ...visit, time_slot: e.target.value })} className="input-premium">
-                      <option value="10:00-11:00">10:00 - 11:00 AM</option>
-                      <option value="11:30-12:30">11:30 - 12:30 PM</option>
-                      <option value="15:00-16:00">03:00 - 04:00 PM</option>
-                      <option value="16:30-17:30">04:30 - 05:30 PM</option>
-                    </select>
-                  </div>
-                  <button type="submit" className="btn-gradient-primary w-full">
-                    <Calendar className="h-4 w-4" /> Request Site Visit
-                  </button>
-                  {visitMsg && <p className={`text-xs font-semibold ${visitMsg.startsWith("Error") ? "text-rose-600" : "text-emerald-700"}`}>{visitMsg}</p>}
-                </form>
-              )}
-            </div>
-
-            {/* Online Booking Reservation (Test Mode Payment) */}
-            <div className="card-premium border-blue-100 bg-gradient-to-br from-blue-50/70 to-purple-50/60 p-5">
-              <h3 className="text-base font-bold text-slate-900">Reserve This Property</h3>
+              <h3 className="text-base font-extrabold text-slate-900">Schedule a Site Visit</h3>
               <p className="mt-1 text-xs text-slate-600">
-                Submit a configurable booking application with a refundable token deposit (Test Mode gateway — no real money charged).
+                Book an in-person property tour or contact the owner directly above.
               </p>
-              {!bookingOpen ? (
-                <button onClick={() => setBookingOpen(true)} className="btn-gradient-primary mt-4 w-full">
-                  <CreditCard className="h-4 w-4" /> Start Booking Application
+              <form onSubmit={handleVisitSubmit} className="mt-4 space-y-3">
+                <input required placeholder="Visitor Name" value={visit.visitor_name} onChange={(e) => setVisit({ ...visit, visitor_name: e.target.value })} className="input-premium" />
+                <input required type="email" placeholder="Email Address" value={visit.visitor_email} onChange={(e) => setVisit({ ...visit, visitor_email: e.target.value })} className="input-premium" />
+                <input required placeholder="Phone Number" value={visit.visitor_phone} onChange={(e) => setVisit({ ...visit, visitor_phone: e.target.value })} className="input-premium" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input required type="date" value={visit.visit_date} onChange={(e) => setVisit({ ...visit, visit_date: e.target.value })} className="input-premium" />
+                  <select value={visit.time_slot} onChange={(e) => setVisit({ ...visit, time_slot: e.target.value })} className="input-premium">
+                    <option value="10:00-11:00">10:00 - 11:00 AM</option>
+                    <option value="11:30-12:30">11:30 - 12:30 PM</option>
+                    <option value="15:00-16:00">03:00 - 04:00 PM</option>
+                    <option value="16:30-17:30">04:30 - 05:30 PM</option>
+                  </select>
+                </div>
+                <button type="submit" className="btn-gradient-primary w-full">
+                  <Calendar className="h-4 w-4" /> Request Site Visit
                 </button>
-              ) : (
-                <form onSubmit={handleBookingReserve} className="mt-4 space-y-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Booking Token Amount (₹ INR)</label>
-                    <input
-                      type="number"
-                      min={10000}
-                      required
-                      value={bookingAmount}
-                      onChange={(e) => setBookingAmount(e.target.value)}
-                      className="input-premium mt-1"
-                    />
-                  </div>
-                  <button type="submit" className="btn-gradient-emerald w-full">
-                    Pay Token (Test Mode) & Reserve
-                  </button>
-                  {bookingMsg && <p className="text-xs font-semibold text-emerald-700">{bookingMsg}</p>}
-                </form>
-              )}
+                {visitMsg && <p className={`text-xs font-semibold ${visitMsg.startsWith("Error") ? "text-rose-600" : "text-emerald-700"}`}>{visitMsg}</p>}
+              </form>
             </div>
             {/* Non-intrusive Sponsored Ad Sidebar Placement */}
             <AdSlot placement="property_detail" regionId={prop.region_id} variant="sidebar" />
@@ -597,10 +477,9 @@ export default function PropertyDetailPage() {
           ) : null}
           <a
             href="#contact-owner"
-            onClick={() => setActiveTab("enquiry")}
             className="btn-gradient-primary flex-1 !py-2 text-xs"
           >
-            Send Enquiry
+            Site Visit
           </a>
           <button
             type="button"

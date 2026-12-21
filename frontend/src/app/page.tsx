@@ -23,6 +23,8 @@ export default function HomePage() {
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [allLocalities, setAllLocalities] = useState<BengaluruLocality[]>([]);
   const [featuredProps, setFeaturedProps] = useState<PropertySummary[]>([]);
+  const [companyManagedProps, setCompanyManagedProps] = useState<PropertySummary[]>([]);
+  const [resaleProps, setResaleProps] = useState<PropertySummary[]>([]);
   const [zeroBrokerage, setZeroBrokerage] = useState<PropertySummary[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -31,10 +33,12 @@ export default function HomePage() {
 
     async function loadHomepageData() {
       try {
-        const [regRes, locRes, featRes, zbRes] = await Promise.all([
+        const [regRes, locRes, featRes, cmRes, rsRes, zbRes] = await Promise.all([
           fetchBengaluruRegions(false).catch(() => []),
           fetchBengaluruLocalities().catch(() => []),
           apiFetch("/properties/bengaluru?featured=true&page_size=6").catch(() => ({ items: [] })),
+          apiFetch("/properties/bengaluru?company_managed=true&page_size=3").catch(() => ({ items: [] })),
+          apiFetch("/properties/bengaluru?is_resale=true&page_size=3").catch(() => ({ items: [] })),
           apiFetch("/properties/bengaluru?zero_brokerage=true&page_size=3").catch(() => ({ items: [] })),
         ]);
 
@@ -51,6 +55,8 @@ export default function HomePage() {
         setRegions(regRes || []);
         setAllLocalities(locRes || []);
         setFeaturedProps(featuredItems);
+        setCompanyManagedProps(cmRes?.items || []);
+        setResaleProps(rsRes?.items || []);
         setZeroBrokerage(zbRes?.items || []);
       } catch (err) {
         console.error(err);
@@ -227,6 +233,128 @@ export default function HomePage() {
 
       {/* BROWSE PROPERTIES BY CATEGORY */}
       <CategoryBrowseSection />
+
+      {/* PROPERTIES MAINTAINED BY US */}
+      <section
+        className="border-b py-14 transition-colors duration-300"
+        style={{
+          backgroundColor: "var(--color-background)",
+          borderColor: "var(--color-border)",
+        }}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-primary)",
+                }}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Company-Managed Portfolio
+              </span>
+              <h2
+                className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl"
+                style={{ color: "var(--color-text)" }}
+              >
+                Properties Maintained by Us
+              </h2>
+            </div>
+            <Link
+              href="/properties?company_managed=true"
+              className="inline-flex items-center gap-1 text-sm font-bold hover:underline"
+              style={{ color: "var(--color-primary)" }}
+            >
+              View All Maintained Properties <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {companyManagedProps.length > 0 ? (
+            <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {companyManagedProps.map((prop) => (
+                <PropertyCard key={prop.id} property={prop} />
+              ))}
+            </div>
+          ) : (
+            <div
+              className="mt-7 rounded-2xl border p-6 text-center text-sm"
+              style={{
+                backgroundColor: "var(--color-surface)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text-muted)",
+              }}
+            >
+              No company-managed properties are currently listed.{" "}
+              <Link href="/properties?company_managed=true" className="font-bold underline" style={{ color: "var(--color-primary)" }}>
+                Browse Properties Maintained by Us
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* RESALE SECTION */}
+      <section
+        className="border-b py-14 transition-colors duration-300"
+        style={{
+          backgroundColor: "var(--color-surface)",
+          borderColor: "var(--color-border)",
+        }}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--color-card)",
+                  borderColor: "var(--color-border)",
+                  color: "var(--color-accent)",
+                }}
+              >
+                Verified Owner &amp; Ready Resale
+              </span>
+              <h2
+                className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl"
+                style={{ color: "var(--color-text)" }}
+              >
+                Resale
+              </h2>
+            </div>
+            <Link
+              href="/properties?is_resale=true"
+              className="inline-flex items-center gap-1 text-sm font-bold hover:underline"
+              style={{ color: "var(--color-primary)" }}
+            >
+              Explore All Resale Properties <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {resaleProps.length > 0 ? (
+            <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {resaleProps.map((prop) => (
+                <PropertyCard key={prop.id} property={prop} />
+              ))}
+            </div>
+          ) : (
+            <div
+              className="mt-7 rounded-2xl border p-6 text-center text-sm"
+              style={{
+                backgroundColor: "var(--color-card)",
+                borderColor: "var(--color-border)",
+                color: "var(--color-text-muted)",
+              }}
+            >
+              No resale properties are currently listed.{" "}
+              <Link href="/properties?is_resale=true" className="font-bold underline" style={{ color: "var(--color-primary)" }}>
+                View Resale Listings
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* ZERO BROKERAGE DIRECT OWNER LISTINGS */}
       {zeroBrokerage.length > 0 && (

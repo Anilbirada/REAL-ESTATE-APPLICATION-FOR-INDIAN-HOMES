@@ -23,16 +23,25 @@ from app.core.security import (
     generate_secure_token,
     hash_otp,
     verify_otp_hash,
+    mask_email,
+    mask_phone,
     validate_password_strength,
 )
 from app.core.deps import get_current_user, rate_limit
 from app.core.config import settings
-from app.models.users import User, Role, UserProfile, UserSession
+from app.models.users import User, Role, UserProfile, PendingRegistration, UserSession
 from app.models.actors import Agent, Owner, Buyer, Tenant, Builder
 from app.models.marketplace import RecoveryOTP
 from app.schemas.schemas import (
     UserRegister,
+    RegisterInitiateResponse,
+    RegisterOtpVerifyRequest,
+    RegisterOtpResendRequest,
+    RegisterContactUpdateRequest,
     UserLogin,
+    LoginChallengeResponse,
+    LoginOtpVerifyRequest,
+    LoginOtpResendRequest,
     TokenResponse,
     UserOut,
     RefreshTokenRequest,
@@ -72,6 +81,9 @@ def serialize_user(user: User) -> UserOut:
         role_display=user.role.display_name if user.role else "Buyer",
         is_active=user.is_active,
         is_verified=user.is_verified,
+        email_verified=bool(user.email_verified),
+        mobile_verified=bool(user.mobile_verified),
+        account_status=user.account_status or "active",
         is_suspended=user.is_suspended,
         is_demo=user.is_demo,
         terms_version=user.terms_version,
@@ -80,12 +92,337 @@ def serialize_user(user: User) -> UserOut:
     )
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit(20, 60))])
+OTP_EXPIRY_MINUTES = 5
+OTP_RESEND_COOLDOWN_SECONDS = 60
+OTP_MAX_ATTEMPTS = 5
+OTP_LOCKOUT_MINUTES = 15
+OTP_HOURLY_LIMIT = 8
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _issue_and_send_otp(
+    db: Session,
+    *,
+    channel: str,
+    target: str,
+    purpose: str,
+    user_id: int | None = None,
+) -> dict:
+    """Generate a 6-digit CSPRNG OTP, store its HMAC hash, and dispatch via real Email/SMS provider."""
+    provider_configured = (
+        is_email_provider_configured() if channel == "email" else is_sms_provider_configured()
+    )
+    if not provider_configured:
+        label = "Email SMTP" if channel == "email" else "SMS"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"{label} OTP delivery is not configured. Please configure {label} provider credentials.",
+        )
+
+    now = datetime.now(timezone.utc)
+
+    # Temporary brute-force lockout check
+    locked_rec = db.scalar(
+        select(RecoveryOTP)
+        .where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.locked_until.is_not(None),
+        )
+        .order_by(RecoveryOTP.created_at.desc())
+    )
+    if locked_rec and locked_rec.locked_until and _as_utc(locked_rec.locked_until) > now:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Please try again later.",
+        )
+
+    # 60-second resend cooldown
+    recent = db.scalar(
+        select(RecoveryOTP)
+        .where(RecoveryOTP.target == target, RecoveryOTP.purpose == purpose)
+        .order_by(RecoveryOTP.created_at.desc())
+    )
+    if recent and recent.created_at:
+        elapsed = (now - _as_utc(recent.created_at)).total_seconds()
+        if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
+            wait_sec = max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Please wait {wait_sec}s before requesting another OTP.",
+            )
+
+    # Hourly OTP generation cap per target+purpose
+    one_hour_ago = now - timedelta(hours=1)
+    hourly_count = db.scalar(
+        select(func.count(RecoveryOTP.id)).where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.created_at >= one_hour_ago,
+        )
+    ) or 0
+    if hourly_count >= OTP_HOURLY_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many OTP requests. Please try again later.",
+        )
+
+    # Invalidate previous active OTPs for same target+purpose
+    prior_otps = db.scalars(
+        select(RecoveryOTP).where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.is_used.is_(False),
+            RecoveryOTP.invalidated.is_(False),
+        )
+    ).all()
+    for prev in prior_otps:
+        prev.invalidated = True
+
+    code = f"{100000 + py_secrets.randbelow(900000)}"
+    otp_rec = RecoveryOTP(
+        user_id=user_id,
+        channel=channel,
+        target=target,
+        otp_hash=hash_otp(code, target, purpose=purpose),
+        purpose=purpose,
+        attempts_count=0,
+        is_used=False,
+        invalidated=False,
+        expires_at=now + timedelta(minutes=OTP_EXPIRY_MINUTES),
+    )
+    db.add(otp_rec)
+    db.flush()
+
+    if channel == "email":
+        delivered, mode = send_email_otp(target, code, purpose=purpose)
+    else:
+        delivered, mode = send_sms_otp(target, code, purpose=purpose)
+
+    if not delivered:
+        otp_rec.invalidated = True
+        db.commit()
+        if mode == "rate_limited":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="OTP provider rate limit reached. Please wait and try again.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to deliver {channel.upper()} OTP via provider. Please try again shortly.",
+        )
+
+    return {
+        "sent": True,
+        "channel": channel,
+        "delivery_mode": mode,
+        "cooldown_seconds": OTP_RESEND_COOLDOWN_SECONDS,
+        "expires_in_seconds": OTP_EXPIRY_MINUTES * 60,
+        "message": "OTP sent successfully.",
+    }
+
+
+def _verify_otp_record(
+    db: Session,
+    *,
+    target: str,
+    purpose: str,
+    otp_code: str,
+) -> RecoveryOTP:
+    """Verify an OTP hash with 5-minute expiry, 5-attempt lockout, and single-use enforcement."""
+    now = datetime.now(timezone.utc)
+
+    locked_rec = db.scalar(
+        select(RecoveryOTP)
+        .where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.locked_until.is_not(None),
+        )
+        .order_by(RecoveryOTP.created_at.desc())
+    )
+    if locked_rec and locked_rec.locked_until and _as_utc(locked_rec.locked_until) > now:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Please try again later.",
+        )
+
+    rec = db.scalar(
+        select(RecoveryOTP)
+        .where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.is_used.is_(False),
+            RecoveryOTP.invalidated.is_(False),
+        )
+        .order_by(RecoveryOTP.created_at.desc())
+    )
+    if not rec:
+        raise HTTPException(status_code=400, detail="No active OTP found. Please request a new OTP.")
+
+    if _as_utc(rec.expires_at) < now:
+        rec.invalidated = True
+        db.commit()
+        raise HTTPException(status_code=400, detail="OTP expired. Please request a new OTP.")
+
+    if rec.attempts_count >= OTP_MAX_ATTEMPTS:
+        rec.invalidated = True
+        rec.locked_until = now + timedelta(minutes=OTP_LOCKOUT_MINUTES)
+        db.commit()
+        raise HTTPException(status_code=429, detail="Too many attempts. Please try again later.")
+
+    if not verify_otp_hash(otp_code.strip(), target, rec.otp_hash, purpose=purpose):
+        rec.attempts_count += 1
+        if rec.attempts_count >= OTP_MAX_ATTEMPTS:
+            rec.invalidated = True
+            rec.locked_until = now + timedelta(minutes=OTP_LOCKOUT_MINUTES)
+            db.commit()
+            raise HTTPException(status_code=429, detail="Too many attempts. Please try again later.")
+        db.commit()
+        remaining = max(0, OTP_MAX_ATTEMPTS - rec.attempts_count)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid OTP. Please try again. ({remaining} attempt(s) remaining)",
+        )
+
+    rec.is_used = True
+    rec.verified_at = now
+    db.flush()
+    return rec
+
+
+def _check_duplicate_user(db: Session, norm_email: str | None, norm_phone: str | None) -> None:
+    existing_email = None
+    if norm_email:
+        existing_email = db.scalar(
+            select(User).where(
+                (func.lower(func.trim(User.email)) == norm_email) | (User.normalized_email == norm_email)
+            )
+        )
+    existing_phone = None
+    if norm_phone:
+        variants = phone_lookup_variants(norm_phone)
+        existing_phone = db.scalar(
+            select(User).where(User.phone.in_(variants) | (User.normalized_mobile == norm_phone))
+        )
+    if existing_email or existing_phone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=DUPLICATE_ACCOUNT_MSG,
+        )
+
+
+def _finalize_pending_registration(
+    db: Session, pending: PendingRegistration, request: Request
+) -> dict:
+    requires_email = bool(pending.normalized_email)
+    ready_to_activate = pending.mobile_verified and (pending.email_verified if requires_email else True)
+    if not ready_to_activate:
+        db.commit()
+        return {
+            "verified": True,
+            "account_activated": False,
+            "email_verified": pending.email_verified,
+            "mobile_verified": pending.mobile_verified,
+            "message": (
+                "Email verification successful."
+                if pending.email_verified and not pending.mobile_verified
+                else "Mobile verification successful."
+            ),
+        }
+
+    _check_duplicate_user(db, pending.normalized_email, pending.normalized_mobile)
+
+    role = db.scalar(select(Role).where(Role.name == pending.role_name))
+    if not role:
+        role = Role(name=pending.role_name, display_name=pending.role_name.replace("_", " ").title())
+        db.add(role)
+        db.flush()
+
+    user = User(
+        email=pending.normalized_email,
+        normalized_email=pending.normalized_email,
+        full_name=pending.full_name,
+        phone=pending.normalized_mobile,
+        normalized_mobile=pending.normalized_mobile,
+        password_hash=pending.password_hash,
+        role_id=role.id,
+        is_active=True,
+        is_verified=True,
+        email_verified=bool(pending.email_verified),
+        mobile_verified=True,
+        account_status="active",
+        terms_version=pending.terms_version,
+        terms_accepted_at=pending.terms_accepted_at,
+    )
+    try:
+        db.add(user)
+        db.flush()
+
+        db.add(UserProfile(user_id=user.id))
+        if pending.role_name == "buyer":
+            db.add(Buyer(user_id=user.id))
+        elif pending.role_name == "owner":
+            db.add(Owner(user_id=user.id))
+        elif pending.role_name == "agent":
+            db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
+        elif pending.role_name == "tenant":
+            db.add(Tenant(user_id=user.id))
+        elif pending.role_name == "builder":
+            slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
+            db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
+
+        send_notification(
+            db,
+            user_id=user.id,
+            event_type="welcome",
+            title="Welcome to INDIAN HOMES PROPERTIES",
+            message=f"Hello {user.full_name}, your email and mobile number are verified and your {role.display_name} account is active.",
+            action_url="/dashboard",
+        )
+        log_audit(
+            db,
+            user_id=user.id,
+            action="user.register_verified",
+            entity_type="user",
+            entity_id=user.id,
+            details=f"Verified and activated as {role.name}",
+            ip_address=request.client.host if request.client else None,
+        )
+        db.delete(pending)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=DUPLICATE_ACCOUNT_MSG,
+        )
+
+    return {
+        "verified": True,
+        "account_activated": True,
+        "email_verified": True,
+        "mobile_verified": True,
+        "message": "Congratulations! Your account has been successfully verified and created.",
+    }
+
+
+@router.post("/register", response_model=RegisterInitiateResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit(20, 60))])
+@router.post("/register/initiate", response_model=RegisterInitiateResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit(20, 60))])
 def register(payload: UserRegister, request: Request, db: Session = Depends(get_db)):
     if not payload.terms_accepted:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You must agree to the Terms and Conditions and Privacy Policy before registering.",
+        )
+
+    if payload.confirm_password is not None and payload.password != payload.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password and Confirm Password do not match.",
         )
 
     role_name = payload.role.lower().strip()
@@ -99,102 +436,154 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
     if not pw_ok:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_err)
 
-    norm_email = normalize_email(payload.email)
+    norm_email = normalize_email(payload.email) if payload.email else None
     if not is_valid_mobile_number(payload.phone, payload.country_code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Please enter a valid 10-digit Indian mobile number or valid international number.",
         )
     norm_phone = normalize_phone(payload.phone, payload.country_code)
+    if not norm_phone:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid mobile number.")
 
-    existing_email = db.scalar(select(User).where(func.lower(func.trim(User.email)) == norm_email))
-    existing_phone = None
-    if norm_phone:
-        variants = phone_lookup_variants(norm_phone)
-        existing_phone = db.scalar(select(User).where(User.phone.in_(variants)))
+    _check_duplicate_user(db, norm_email, norm_phone)
 
-    if existing_email or existing_phone:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=DUPLICATE_ACCOUNT_MSG,
-        )
+    # Reuse or replace an incomplete PendingRegistration for this email/phone
+    pending_filter = PendingRegistration.normalized_mobile == norm_phone
+    if norm_email:
+        pending_filter = (PendingRegistration.normalized_email == norm_email) | pending_filter
+    existing_pending = db.scalars(select(PendingRegistration).where(pending_filter)).all()
+    for p in existing_pending:
+        db.delete(p)
+    db.flush()
 
-    role = db.scalar(select(Role).where(Role.name == role_name))
-    if not role:
-        role = Role(name=role_name, display_name=role_name.replace("_", " ").title())
-        db.add(role)
-        db.flush()
-
-    user = User(
-        email=norm_email,
+    now = datetime.now(timezone.utc)
+    reg_token = generate_secure_token(32)
+    pending = PendingRegistration(
+        registration_token=reg_token,
         full_name=payload.full_name.strip(),
-        phone=norm_phone,
+        role_name=role_name,
+        normalized_email=norm_email,
+        normalized_mobile=norm_phone,
         password_hash=hash_password(payload.password),
-        role_id=role.id,
-        email_verification_token=generate_secure_token(24),
-        is_verified=False,
         terms_version=payload.terms_version or "2026.1",
-        terms_accepted_at=datetime.now(timezone.utc),
+        terms_accepted_at=now,
+        email_verified=False,
+        mobile_verified=False,
+        expires_at=now + timedelta(minutes=30),
     )
-    try:
-        db.add(user)
-        db.flush()
+    db.add(pending)
+    db.flush()
 
-        db.add(UserProfile(user_id=user.id))
-        if role_name == "buyer":
-            db.add(Buyer(user_id=user.id))
-        elif role_name == "owner":
-            db.add(Owner(user_id=user.id))
-        elif role_name == "agent":
-            db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
-        elif role_name == "tenant":
-            db.add(Tenant(user_id=user.id))
-        elif role_name == "builder":
-            slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
-            db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
+    # Issue and send OTPs: mobile is always required; email only if provided
+    if norm_email:
+        _issue_and_send_otp(db, channel="email", target=norm_email, purpose="register_email")
+    _issue_and_send_otp(db, channel="sms", target=norm_phone, purpose="register_mobile")
+    db.commit()
 
-        access_token = create_access_token(str(user.id), role.name)
-        refresh_token = create_refresh_token(str(user.id), role.name)
-        r_payload = decode_token(refresh_token)
-        db.add(
-            UserSession(
-                user_id=user.id,
-                refresh_jti=r_payload["jti"],
-                user_agent=request.headers.get("user-agent", "")[:300],
-                ip_address=request.client.host if request.client else None,
-                expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
-            )
-        )
+    return RegisterInitiateResponse(
+        registration_token=reg_token,
+        masked_email=mask_email(norm_email) if norm_email else None,
+        masked_mobile=mask_phone(norm_phone),
+        email_verified=False,
+        mobile_verified=False,
+        cooldown_seconds=OTP_RESEND_COOLDOWN_SECONDS,
+        expires_in_seconds=OTP_EXPIRY_MINUTES * 60,
+        message=(
+            "OTP sent successfully to your email and mobile number."
+            if norm_email
+            else "OTP sent successfully to your mobile number."
+        ),
+    )
 
-        send_notification(
-            db,
-            user_id=user.id,
-            event_type="welcome",
-            title="Welcome to INDIAN HOMES",
-            message=f"Hello {user.full_name}, your {role.display_name} account is ready. Please verify your email.",
-            action_url="/dashboard",
-        )
-        log_audit(
-            db,
-            user_id=user.id,
-            action="user.register",
-            entity_type="user",
-            entity_id=user.id,
-            details=f"Registered as {role.name}",
-            ip_address=request.client.host if request.client else None,
-        )
+
+def _get_active_pending(db: Session, token: str) -> PendingRegistration:
+    pending = db.scalar(
+        select(PendingRegistration).where(PendingRegistration.registration_token == token)
+    )
+    if not pending:
+        raise HTTPException(status_code=400, detail="Registration session not found or already completed.")
+    if _as_utc(pending.expires_at) < datetime.now(timezone.utc):
+        db.delete(pending)
         db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=DUPLICATE_ACCOUNT_MSG,
+        raise HTTPException(status_code=400, detail="Registration session expired. Please start registration again.")
+    return pending
+
+
+@router.post("/register/verify-email", dependencies=[Depends(rate_limit(20, 60))])
+def verify_registration_email(payload: RegisterOtpVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    pending = _get_active_pending(db, payload.registration_token)
+    if not pending.email_verified:
+        _verify_otp_record(
+            db,
+            target=pending.normalized_email,
+            purpose="register_email",
+            otp_code=payload.otp_code,
         )
-    db.refresh(user)
-    return TokenResponse(access_token=access_token, refresh_token=refresh_token, user=serialize_user(user))
+        pending.email_verified = True
+        pending.email_verified_at = datetime.now(timezone.utc)
+    return _finalize_pending_registration(db, pending, request)
 
 
-@router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit(30, 60))])
+@router.post("/register/verify-mobile", dependencies=[Depends(rate_limit(20, 60))])
+def verify_registration_mobile(payload: RegisterOtpVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    pending = _get_active_pending(db, payload.registration_token)
+    if not pending.mobile_verified:
+        _verify_otp_record(
+            db,
+            target=pending.normalized_mobile,
+            purpose="register_mobile",
+            otp_code=payload.otp_code,
+        )
+        pending.mobile_verified = True
+        pending.mobile_verified_at = datetime.now(timezone.utc)
+    return _finalize_pending_registration(db, pending, request)
+
+
+@router.post("/register/resend-otp", dependencies=[Depends(rate_limit(15, 60))])
+def resend_registration_otp(payload: RegisterOtpResendRequest, db: Session = Depends(get_db)):
+    pending = _get_active_pending(db, payload.registration_token)
+    if payload.channel == "email":
+        if pending.email_verified:
+            raise HTTPException(status_code=400, detail="Email is already verified.")
+        res = _issue_and_send_otp(db, channel="email", target=pending.normalized_email, purpose="register_email")
+    else:
+        if pending.mobile_verified:
+            raise HTTPException(status_code=400, detail="Mobile number is already verified.")
+        res = _issue_and_send_otp(db, channel="sms", target=pending.normalized_mobile, purpose="register_mobile")
+    db.commit()
+    return res
+
+
+@router.post("/register/update-contact", dependencies=[Depends(rate_limit(10, 60))])
+def update_registration_contact(payload: RegisterContactUpdateRequest, db: Session = Depends(get_db)):
+    pending = _get_active_pending(db, payload.registration_token)
+    if payload.email:
+        if pending.email_verified:
+            raise HTTPException(status_code=400, detail="Email is already verified and cannot be changed.")
+        norm_email = normalize_email(payload.email)
+        _check_duplicate_user(db, norm_email, None)
+        pending.normalized_email = norm_email
+        _issue_and_send_otp(db, channel="email", target=norm_email, purpose="register_email")
+    if payload.phone:
+        if pending.mobile_verified:
+            raise HTTPException(status_code=400, detail="Mobile number is already verified and cannot be changed.")
+        if not is_valid_mobile_number(payload.phone, payload.country_code):
+            raise HTTPException(status_code=400, detail="Please enter a valid mobile number.")
+        norm_phone = normalize_phone(payload.phone, payload.country_code)
+        _check_duplicate_user(db, "", norm_phone)
+        pending.normalized_mobile = norm_phone or pending.normalized_mobile
+        _issue_and_send_otp(db, channel="sms", target=pending.normalized_mobile, purpose="register_mobile")
+    db.commit()
+    return {
+        "updated": True,
+        "masked_email": mask_email(pending.normalized_email),
+        "masked_mobile": mask_phone(pending.normalized_mobile),
+        "message": "Contact updated and fresh OTP sent successfully.",
+    }
+
+
+@router.post("/login", response_model=LoginChallengeResponse, dependencies=[Depends(rate_limit(30, 60))])
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     raw_identifier = (payload.identifier or payload.phone or (str(payload.email) if payload.email else "")).strip()
     if not raw_identifier:
@@ -258,10 +647,131 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Demo accounts are disabled in production. Please register or sign in with a customer account.",
         )
-    if user.is_suspended or not user.is_active:
+    if user.is_suspended or not user.is_active or user.account_status == "suspended":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account is suspended or inactive")
 
     _login_failures.pop(lock_key, None)
+
+    # Determine verified contact channels (never auto-mark unverified contacts as verified)
+    email_verified = bool(user.email_verified)
+    mobile_verified = bool(user.mobile_verified)
+
+    if mobile_verified and user.phone:
+        default_channel = "sms"
+        purpose = "login_otp"
+        target = user.normalized_mobile or normalize_phone(user.phone) or user.phone
+    elif email_verified and user.email:
+        default_channel = "email"
+        purpose = "login_otp"
+        target = user.normalized_email or normalize_email(user.email)
+    else:
+        # Legacy existing user with unverified contacts: guide through contact verification OTP
+        if user.phone and (is_sms_provider_configured() or not user.email):
+            default_channel = "sms"
+            purpose = "verify_contact_mobile"
+            target = user.normalized_mobile or normalize_phone(user.phone) or user.phone
+        else:
+            default_channel = "email"
+            purpose = "verify_contact_email"
+            target = user.normalized_email or normalize_email(user.email or "")
+
+    _issue_and_send_otp(db, channel=default_channel, target=target, purpose=purpose, user_id=user.id)
+
+    challenge_jti = py_secrets.token_hex(16)
+    challenge_token = jwt.encode(
+        {
+            "sub": str(user.id),
+            "type": "login_challenge",
+            "jti": challenge_jti,
+            "exp": int((datetime.now(timezone.utc) + timedelta(minutes=10)).timestamp()),
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+    log_audit(
+        db,
+        user_id=user.id,
+        action="user.login_otp_sent",
+        entity_type="user",
+        entity_id=user.id,
+        details=f"Channel={default_channel} Purpose={purpose}",
+        ip_address=client_ip,
+    )
+    db.commit()
+
+    return LoginChallengeResponse(
+        otp_required=True,
+        challenge_token=challenge_token,
+        channel=default_channel,
+        masked_email=mask_email(user.email) if user.email else None,
+        masked_mobile=mask_phone(user.phone),
+        email_verified=email_verified,
+        mobile_verified=mobile_verified,
+        cooldown_seconds=OTP_RESEND_COOLDOWN_SECONDS,
+        expires_in_seconds=OTP_EXPIRY_MINUTES * 60,
+        message="OTP sent successfully.",
+    )
+
+
+def _resolve_login_challenge(db: Session, challenge_token: str, channel: str) -> tuple[User, str, str]:
+    try:
+        decoded = decode_token(challenge_token)
+        if decoded.get("type") != "login_challenge":
+            raise HTTPException(status_code=401, detail="Invalid login verification session.")
+        user_id = int(decoded["sub"])
+    except (jwt.PyJWTError, ValueError, KeyError):
+        raise HTTPException(status_code=401, detail="Login verification session expired. Please sign in again.")
+
+    user = db.get(User, user_id)
+    if not user or user.deleted_at is not None or user.is_suspended or not user.is_active:
+        raise HTTPException(status_code=403, detail="Account unavailable.")
+
+    if channel == "sms":
+        if not user.phone:
+            raise HTTPException(status_code=400, detail="No mobile number associated with this account.")
+        if user.mobile_verified:
+            purpose = "login_otp"
+        elif not user.email_verified:
+            purpose = "verify_contact_mobile"
+        else:
+            raise HTTPException(status_code=400, detail="Mobile number is not verified. Please use your verified email.")
+        target = user.normalized_mobile or normalize_phone(user.phone) or user.phone
+    else:
+        if user.email_verified:
+            purpose = "login_otp"
+        elif not user.mobile_verified:
+            purpose = "verify_contact_email"
+        else:
+            raise HTTPException(status_code=400, detail="Email is not verified. Please use your verified mobile number.")
+        target = user.normalized_email or normalize_email(user.email)
+
+    return user, target, purpose
+
+
+@router.post("/login/resend-otp", dependencies=[Depends(rate_limit(15, 60))])
+def resend_login_otp(payload: LoginOtpResendRequest, db: Session = Depends(get_db)):
+    user, target, purpose = _resolve_login_challenge(db, payload.challenge_token, payload.channel)
+    res = _issue_and_send_otp(db, channel=payload.channel, target=target, purpose=purpose, user_id=user.id)
+    db.commit()
+    return {
+        **res,
+        "channel": payload.channel,
+    }
+
+
+@router.post("/login/verify-otp", response_model=TokenResponse, dependencies=[Depends(rate_limit(20, 60))])
+def verify_login_otp(payload: LoginOtpVerifyRequest, request: Request, db: Session = Depends(get_db)):
+    user, target, purpose = _resolve_login_challenge(db, payload.challenge_token, payload.channel)
+    _verify_otp_record(db, target=target, purpose=purpose, otp_code=payload.otp_code)
+
+    if purpose == "verify_contact_email":
+        user.email_verified = True
+        user.is_verified = True
+        user.normalized_email = user.normalized_email or normalize_email(user.email)
+    elif purpose == "verify_contact_mobile":
+        user.mobile_verified = True
+        user.is_verified = True
+        user.normalized_mobile = user.normalized_mobile or normalize_phone(user.phone)
 
     user.last_login_at = datetime.now(timezone.utc)
     role_name = user.role.name if user.role else "buyer"
@@ -284,6 +794,7 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
         action="user.login",
         entity_type="user",
         entity_id=user.id,
+        details=f"Verified via {payload.channel} ({purpose})",
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
@@ -549,11 +1060,11 @@ def _send_recovery_otp_core(
     provider_configured = (
         is_email_provider_configured() if channel == "email" else is_sms_provider_configured()
     )
-    if settings.APP_ENV == "production" and not provider_configured:
+    if not provider_configured:
         label = "Email SMTP" if channel == "email" else "SMS"
         raise HTTPException(
             status_code=503,
-            detail=f"{label} OTP delivery is not configured in production. Please use another recovery method or contact support.",
+            detail=f"{label} OTP delivery is not configured. Please configure {label} provider credentials.",
         )
 
     target, user = _resolve_recovery_target(db, identifier, channel, country_code)
@@ -628,13 +1139,11 @@ def _send_recovery_otp_core(
         "sent": True,
         "channel": channel,
         "provider_configured": provider_configured,
-        "delivery_mode": mode if provider_configured else "development_unconfigured",
+        "delivery_mode": mode,
         "cooldown_seconds": 60,
         "expires_in_seconds": 300,
-        "message": "OTP sent successfully." if delivered else "OTP generated (provider unconfigured in development).",
+        "message": "OTP sent successfully.",
     }
-    if not provider_configured and settings.APP_ENV != "production":
-        resp["dev_otp_preview"] = code
     return resp
 
 

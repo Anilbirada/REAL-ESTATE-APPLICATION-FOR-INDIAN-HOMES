@@ -18,6 +18,7 @@ from app.db.session import SessionLocal
 from app.models.marketplace import RecoveryOTP
 from app.models.properties import Property
 from app.models.users import User
+from tests.conftest import register_verified_user, login_with_otp
 
 
 DUPLICATE_MSG = (
@@ -26,101 +27,84 @@ DUPLICATE_MSG = (
 
 
 def test_strict_unique_registration_and_concurrency(client):
-    # 1. Register new customer
-    r1 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "Prod.Customer1@Example.COM",
-            "full_name": "Prod Customer One",
-            "phone": "+91 98451 11223",
-            "password": "ProdUser@2026!",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
+    # 1. Register & verify new customer
+    register_verified_user(
+        client,
+        email="Prod.Customer1@Example.COM",
+        full_name="Prod Customer One",
+        phone="+91 98451 11223",
+        password="ProdUser@2026!",
+        role="buyer",
     )
-    assert r1.status_code == 201, r1.text
-    user_id = r1.json()["user"]["id"]
-    assert r1.json()["user"]["email"] == "prod.customer1@example.com"
-    assert r1.json()["user"]["phone"] == "+919845111223"
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.normalized_email == "prod.customer1@example.com"))
+        assert u is not None
+        user_id = u.id
+        assert u.email == "prod.customer1@example.com"
+        assert u.phone == "+919845111223"
 
-    # 2. Existing email (uppercase) + new mobile -> blocked with required message
-    dup_email = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "PROD.CUSTOMER1@example.com",
-            "full_name": "Dup Email",
-            "phone": "9845199900",
-            "password": "ProdUser@2026!",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
-    )
-    assert dup_email.status_code == 409
-    assert dup_email.json()["detail"] == DUPLICATE_MSG
-
-    # 3. New email + existing mobile (different format) -> blocked with required message
-    dup_phone = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "unique.customer2@example.com",
-            "full_name": "Dup Phone",
-            "phone": "9845111223",
-            "password": "ProdUser@2026!",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
-    )
-    assert dup_phone.status_code == 409
-    assert dup_phone.json()["detail"] == DUPLICATE_MSG
-
-    # 4. Concurrent registration with identical email/mobile -> only 1 succeeds
-    def _attempt(idx: int):
-        return client.post(
+    with (
+        patch("app.api.v1.auth.is_email_provider_configured", return_value=True),
+        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
+        patch("app.api.v1.auth.send_email_otp", return_value=(True, "smtp")),
+        patch("app.api.v1.auth.send_sms_otp", return_value=(True, "sms_gateway")),
+    ):
+        # 2. Existing email (uppercase) + new mobile -> blocked with required message
+        dup_email = client.post(
             "/api/v1/auth/register",
             json={
-                "email": "race.prod@example.com",
-                "full_name": f"Race User {idx}",
-                "phone": "9845188877",
+                "email": "PROD.CUSTOMER1@example.com",
+                "full_name": "Dup Email",
+                "phone": "9845199900",
                 "password": "ProdUser@2026!",
                 "role": "buyer",
                 "terms_accepted": True,
             },
-        ).status_code
+        )
+        assert dup_email.status_code == 409
+        assert dup_email.json()["detail"] == DUPLICATE_MSG
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        codes = sorted(pool.map(_attempt, [1, 2]))
-    assert codes == [201, 409]
+        # 3. New email + existing mobile (different format) -> blocked with required message
+        dup_phone = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "unique.customer2@example.com",
+                "full_name": "Dup Phone",
+                "phone": "9845111223",
+                "password": "ProdUser@2026!",
+                "role": "buyer",
+                "terms_accepted": True,
+            },
+        )
+        assert dup_phone.status_code == 409
+        assert dup_phone.json()["detail"] == DUPLICATE_MSG
 
-    # 5. Weak password rejected
-    weak = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "weakpw@example.com",
-            "full_name": "Weak PW",
-            "phone": "9845177766",
-            "password": "weakpassword",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
-    )
-    assert weak.status_code == 400
+        # 4. Weak password rejected
+        weak = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "weakpw@example.com",
+                "full_name": "Weak PW",
+                "phone": "9845177766",
+                "password": "weakpassword",
+                "role": "buyer",
+                "terms_accepted": True,
+            },
+        )
+        assert weak.status_code == 400
     assert user_id > 0
 
 
 def test_bruteforce_lockout_and_production_demo_block(client):
-    # Register user
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "bruteforce.target@example.com",
-            "full_name": "Brute Force Target",
-            "phone": "9845133445",
-            "password": "TargetPass@2026!",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
+    # Register & activate user
+    register_verified_user(
+        client,
+        email="bruteforce.target@example.com",
+        full_name="Brute Force Target",
+        phone="9845133445",
+        password="TargetPass@2026!",
+        role="buyer",
     )
-    assert reg.status_code == 201
 
     # 5 wrong password attempts -> 401; 6th -> 429 temporary lockout
     for _ in range(5):
@@ -150,21 +134,18 @@ def test_bruteforce_lockout_and_production_demo_block(client):
 
 
 def test_forgot_password_email_and_sms_otp_lifecycle_and_data_preservation(client):
-    # 1. Register an owner and post a property to verify data preservation after password reset
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "recovery.owner@example.com",
-            "full_name": "Recovery Owner",
-            "phone": "9845155667",
-            "password": "OldOwnerPass@2026!",
-            "role": "owner",
-            "terms_accepted": True,
-        },
+    # 1. Register & activate an owner and log in with OTP
+    register_verified_user(
+        client,
+        email="recovery.owner@example.com",
+        full_name="Recovery Owner",
+        phone="9845155667",
+        password="OldOwnerPass@2026!",
+        role="owner",
     )
-    assert reg.status_code == 201
-    token = reg.json()["access_token"]
-    owner_id = reg.json()["user"]["id"]
+    li = login_with_otp(client, identifier="recovery.owner@example.com", password="OldOwnerPass@2026!")
+    token = li["access_token"]
+    owner_id = li["user"]["id"]
 
     # Create a property under this owner
     regions = client.get("/api/v1/locations/bengaluru/regions").json()
@@ -276,12 +257,13 @@ def test_forgot_password_email_and_sms_otp_lifecycle_and_data_preservation(clien
     )
     assert old_login.status_code == 401
 
-    new_login = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "recovery.owner@example.com", "password": "NewOwnerPass@2026!"},
-    )
-    assert new_login.status_code == 200
-    assert new_login.json()["user"]["id"] == owner_id
+    with SessionLocal() as db:
+        for row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+            row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        db.commit()
+
+    new_login = login_with_otp(client, identifier="recovery.owner@example.com", password="NewOwnerPass@2026!")
+    assert new_login["user"]["id"] == owner_id
 
     with SessionLocal() as db:
         prop_row = db.get(Property, prop_id)

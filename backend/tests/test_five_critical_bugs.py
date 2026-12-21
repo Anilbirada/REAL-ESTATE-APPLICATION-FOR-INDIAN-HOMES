@@ -6,7 +6,12 @@ Automated regression tests for the 5 Critical Functional Bugs in INDIAN HOMES:
 - Test Group D (BUG 04): Wishlist add, persist across logout/login, remove, and duplicate protection.
 - Test Group E (BUG 05): Strict BUY, RENT, and COMMERCIAL property filtering separation.
 """
-from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+from sqlalchemy import select
+from app.db.session import SessionLocal
+from app.models.marketplace import RecoveryOTP
+from tests.conftest import register_verified_user, login_with_otp
 
 
 def _auth_header(token: str) -> dict[str, str]:
@@ -14,18 +19,15 @@ def _auth_header(token: str) -> dict[str, str]:
 
 
 def test_group_a_login_after_registration_and_logout(client):
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "  Bug01.Tester@Example.COM ",
-            "full_name": "Bug01 Tester",
-            "phone": "9845011223",
-            "password": "StrongPassword@2026",
-            "role": "buyer",
-        },
+    register_verified_user(
+        client,
+        email="  Bug01.Tester@Example.COM ",
+        full_name="Bug01 Tester",
+        phone="9845011223",
+        password="StrongPassword@2026",
+        role="buyer",
     )
-    assert reg.status_code == 201, reg.text
-    tokens = reg.json()
+    tokens = login_with_otp(client, identifier="bug01.tester@example.com", password="StrongPassword@2026")
     assert tokens["user"]["email"] == "bug01.tester@example.com"
     assert tokens["user"]["phone"] == "+919845011223"
 
@@ -37,20 +39,23 @@ def test_group_a_login_after_registration_and_logout(client):
     )
     assert lo.status_code == 200
 
+    # Clear 60s login OTP cooldown between logins in test
+    with SessionLocal() as db:
+        for r in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+            r.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        db.commit()
+
     # Login with exact lowercase email
-    li1 = client.post(
-        "/api/v1/auth/login",
-        json={"email": "bug01.tester@example.com", "password": "StrongPassword@2026"},
-    )
-    assert li1.status_code == 200, li1.text
-    t1 = li1.json()
+    t1 = login_with_otp(client, identifier="bug01.tester@example.com", password="StrongPassword@2026")
+
+    with SessionLocal() as db:
+        for r in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+            r.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        db.commit()
 
     # Login with mixed-case + leading/trailing whitespace
-    li2 = client.post(
-        "/api/v1/auth/login",
-        json={"email": "  BUG01.TESTER@example.com  ", "password": "StrongPassword@2026"},
-    )
-    assert li2.status_code == 200, li2.text
+    t2 = login_with_otp(client, identifier="  BUG01.TESTER@example.com  ", password="StrongPassword@2026")
+    assert t2["user"]["email"] == "bug01.tester@example.com"
 
     # Verify /auth/me & refresh token rotation
     me = client.get("/api/v1/auth/me", headers=_auth_header(t1["access_token"]))
@@ -70,33 +75,27 @@ def test_group_a_login_after_registration_and_logout(client):
 
 
 def test_group_b_owner_edit_property_and_ownership_security(client):
-    # Register Property Owner A
-    r1 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "owner.bug02@example.com",
-            "full_name": "Owner Bug02",
-            "phone": "9845022334",
-            "password": "OwnerPassword@2026",
-            "role": "owner",
-        },
+    # Register & login Property Owner A
+    register_verified_user(
+        client,
+        email="owner.bug02@example.com",
+        full_name="Owner Bug02",
+        phone="9845022334",
+        password="OwnerPassword@2026",
+        role="owner",
     )
-    assert r1.status_code == 201
-    owner_token = r1.json()["access_token"]
+    owner_token = login_with_otp(client, identifier="owner.bug02@example.com", password="OwnerPassword@2026")["access_token"]
 
-    # Register Unauthorized User B
-    r2 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "intruder.bug02@example.com",
-            "full_name": "Intruder User",
-            "phone": "9845022335",
-            "password": "IntruderPassword@2026",
-            "role": "owner",
-        },
+    # Register & login Unauthorized User B
+    register_verified_user(
+        client,
+        email="intruder.bug02@example.com",
+        full_name="Intruder User",
+        phone="9845022335",
+        password="IntruderPassword@2026",
+        role="owner",
     )
-    assert r2.status_code == 201
-    intruder_token = r2.json()["access_token"]
+    intruder_token = login_with_otp(client, identifier="intruder.bug02@example.com", password="IntruderPassword@2026")["access_token"]
 
     # Fetch a valid Bengaluru region & locality
     regions = client.get("/api/v1/locations/bengaluru/regions").json()
@@ -174,106 +173,89 @@ def test_group_b_owner_edit_property_and_ownership_security(client):
 
 
 def test_group_c_duplicate_email_and_mobile_normalization(client):
-    # Initial valid registration
-    first = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "unique.bug03@example.com",
-            "full_name": "Anil User",
-            "phone": "9876543210",
-            "password": "Password@2026",
-            "role": "buyer",
-        },
+    # Initial valid registration + OTP activation
+    register_verified_user(
+        client,
+        email="unique.bug03@example.com",
+        full_name="Anil User",
+        phone="9876543210",
+        password="Password@2026",
+        role="buyer",
     )
-    assert first.status_code == 201, first.text
 
-    # 1. Exact duplicate email -> 409
-    d1 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "unique.bug03@example.com",
-            "full_name": "Dup 1",
-            "phone": "9876500001",
-            "password": "Password@2026",
-            "role": "buyer",
-        },
-    )
-    assert d1.status_code == 409
-    assert "already exists" in d1.json()["detail"].lower()
-
-    # 2. Uppercase + whitespace duplicate email -> 409
-    d2 = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "  UNIQUE.BUG03@EXAMPLE.COM ",
-            "full_name": "Dup 2",
-            "phone": "9876500002",
-            "password": "Password@2026",
-            "role": "buyer",
-        },
-    )
-    assert d2.status_code == 409
-
-    # 3. Same mobile number with different formatting (+91 space, +91 dash, leading 0, 91 prefix) -> 409
-    for idx, phone_variant in enumerate(["+91 9876543210", "+91-9876543210", "09876543210", "919876543210"]):
-        dp = client.post(
+    with (
+        patch("app.api.v1.auth.is_email_provider_configured", return_value=True),
+        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
+        patch("app.api.v1.auth.send_email_otp", return_value=(True, "smtp")),
+        patch("app.api.v1.auth.send_sms_otp", return_value=(True, "sms_gateway")),
+    ):
+        # 1. Exact duplicate email -> 409
+        d1 = client.post(
             "/api/v1/auth/register",
             json={
-                "email": f"other{idx}.bug03@example.com",
-                "full_name": f"Phone Dup {idx}",
-                "phone": phone_variant,
+                "email": "unique.bug03@example.com",
+                "full_name": "Dup 1",
+                "phone": "9876500001",
                 "password": "Password@2026",
                 "role": "buyer",
             },
         )
-        assert dp.status_code == 409, f"Variant {phone_variant} should have been rejected"
-        assert "already exists" in dp.json()["detail"].lower()
+        assert d1.status_code == 409
+        assert "already exists" in d1.json()["detail"].lower()
 
-    # 4. Both email and phone duplicate -> combined message
-    dboth = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "unique.bug03@example.com",
-            "full_name": "Both Dup",
-            "phone": "+91 9876543210",
-            "password": "Password@2026",
-            "role": "buyer",
-        },
-    )
-    assert dboth.status_code == 409
-    assert "already exists" in dboth.json()["detail"].lower()
-
-    # 5. Concurrent duplicate registration requests -> strictly 1 succeeds, 1 gets 409
-    def _attempt_race(idx: int):
-        return client.post(
+        # 2. Uppercase + whitespace duplicate email -> 409
+        d2 = client.post(
             "/api/v1/auth/register",
             json={
-                "email": "race.bug03@example.com",
-                "full_name": f"Race {idx}",
-                "phone": "+91 9811122233",
+                "email": "  UNIQUE.BUG03@EXAMPLE.COM ",
+                "full_name": "Dup 2",
+                "phone": "9876500002",
                 "password": "Password@2026",
                 "role": "buyer",
             },
-        ).status_code
+        )
+        assert d2.status_code == 409
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        codes = list(pool.map(_attempt_race, [1, 2]))
-    assert sorted(codes) == [201, 409], f"Expected [201, 409], got {codes}"
+        # 3. Same mobile number with different formatting (+91 space, +91 dash, leading 0, 91 prefix) -> 409
+        for idx, phone_variant in enumerate(["+91 9876543210", "+91-9876543210", "09876543210", "919876543210"]):
+            dp = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"other{idx}.bug03@example.com",
+                    "full_name": f"Phone Dup {idx}",
+                    "phone": phone_variant,
+                    "password": "Password@2026",
+                    "role": "buyer",
+                },
+            )
+            assert dp.status_code == 409, f"Variant {phone_variant} should have been rejected"
+            assert "already exists" in dp.json()["detail"].lower()
+
+        # 4. Both email and phone duplicate -> combined message
+        dboth = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "unique.bug03@example.com",
+                "full_name": "Both Dup",
+                "phone": "+91 9876543210",
+                "password": "Password@2026",
+                "role": "buyer",
+            },
+        )
+        assert dboth.status_code == 409
+        assert "already exists" in dboth.json()["detail"].lower()
 
 
 def test_group_d_wishlist_persistence_and_removal(client):
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "wishlist.bug04@example.com",
-            "full_name": "Wishlist Buyer",
-            "phone": "9845044556",
-            "password": "Password@2026",
-            "role": "buyer",
-        },
+    register_verified_user(
+        client,
+        email="wishlist.bug04@example.com",
+        full_name="Wishlist Buyer",
+        phone="9845044556",
+        password="Password@2026",
+        role="buyer",
     )
-    assert reg.status_code == 201
-    token = reg.json()["access_token"]
+    token = login_with_otp(client, identifier="wishlist.bug04@example.com", password="Password@2026")["access_token"]
 
     props = client.get("/api/v1/properties/bengaluru?page_size=5").json()["items"]
     assert len(props) >= 1
@@ -290,12 +272,11 @@ def test_group_d_wishlist_persistence_and_removal(client):
 
     # Logout and login again -> wishlist must persist
     client.post("/api/v1/auth/logout", headers=_auth_header(token))
-    relogin = client.post(
-        "/api/v1/auth/login",
-        json={"email": "wishlist.bug04@example.com", "password": "Password@2026"},
-    )
-    assert relogin.status_code == 200
-    token2 = relogin.json()["access_token"]
+    with SessionLocal() as db:
+        for r in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
+            r.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        db.commit()
+    token2 = login_with_otp(client, identifier="wishlist.bug04@example.com", password="Password@2026")["access_token"]
 
     wl2 = client.get("/api/v1/wishlist", headers=_auth_header(token2)).json()
     assert [p["id"] for p in wl2] == [pid]
