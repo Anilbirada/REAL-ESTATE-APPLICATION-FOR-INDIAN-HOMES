@@ -17,7 +17,9 @@ class UserRegister(BaseModel):
 
 
 class RegisterInitiateResponse(BaseModel):
-    registration_token: str
+    otp_required: bool = True
+    account_activated: bool = False
+    registration_token: Optional[str] = None
     masked_email: Optional[str] = None
     masked_mobile: str
     email_verified: bool = False
@@ -46,15 +48,19 @@ class RegisterContactUpdateRequest(BaseModel):
 
 class LoginChallengeResponse(BaseModel):
     otp_required: bool = True
-    challenge_token: str
-    channel: str
+    challenge_token: Optional[str] = None
+    channel: Optional[str] = None
     masked_email: Optional[str] = None
     masked_mobile: Optional[str] = None
-    email_verified: bool
-    mobile_verified: bool
+    email_verified: bool = False
+    mobile_verified: bool = False
     cooldown_seconds: int = 60
     expires_in_seconds: int = 300
     message: str
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    token_type: str = "bearer"
+    user: Optional[Any] = None
 
 
 class LoginOtpVerifyRequest(BaseModel):

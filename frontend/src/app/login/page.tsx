@@ -66,8 +66,15 @@ function LoginInner() {
     setBusy(true);
     try {
       const res = await login(cleaned, password, countryCode);
+      if (!res.otp_required && res.user) {
+        setSuccessMsg(res.message || "Login successful. Welcome to Indian Homes Properties!");
+        setTimeout(() => {
+          router.push(nextUrl);
+        }, 400);
+        return;
+      }
       setChallenge(res);
-      setChannel(res.channel);
+      setChannel((res.channel as "sms" | "email") || "sms");
       setCooldown(res.cooldown_seconds || 60);
       setOtpCode("");
       setSuccessMsg(res.message || "OTP sent successfully.");
@@ -80,7 +87,7 @@ function LoginInner() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!challenge || otpCode.length !== 6) {
+    if (!challenge || !challenge.challenge_token || otpCode.length !== 6) {
       setError("Please enter the 6-digit login OTP.");
       return;
     }
@@ -101,7 +108,7 @@ function LoginInner() {
   };
 
   const handleChannelSwitch = async (nextChannel: "sms" | "email") => {
-    if (!challenge || nextChannel === channel) return;
+    if (!challenge || !challenge.challenge_token || nextChannel === channel) return;
     setError("");
     setSuccessMsg("");
     setBusy(true);
@@ -119,7 +126,7 @@ function LoginInner() {
   };
 
   const handleResend = async () => {
-    if (!challenge || cooldown > 0) return;
+    if (!challenge || !challenge.challenge_token || cooldown > 0) return;
     setError("");
     setSuccessMsg("");
     try {
@@ -147,7 +154,7 @@ function LoginInner() {
                 Sign in to Your Account
               </h1>
               <p className="mt-1 text-sm" style={{ color: "var(--color-text-muted)" }}>
-                Enter your registered mobile number and password. OTP verification is required on every login.
+                Enter your registered mobile number and password to access your account.
               </p>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -229,8 +236,14 @@ function LoginInner() {
                   </p>
                 )}
 
+                {successMsg && (
+                  <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                    {successMsg}
+                  </p>
+                )}
+
                 <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3 font-extrabold">
-                  <LogIn className="h-4 w-4" /> {busy ? "Verifying Credentials..." : "Continue & Send OTP"}
+                  <LogIn className="h-4 w-4" /> {busy ? "Signing In..." : "Sign In"}
                 </button>
               </form>
 

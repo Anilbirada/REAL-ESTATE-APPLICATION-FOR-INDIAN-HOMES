@@ -462,6 +462,87 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
 
     _check_duplicate_user(db, norm_email, norm_phone)
 
+    now = datetime.now(timezone.utc)
+
+    # Free Mobile + Password mode (when REQUIRE_SMS_OTP is False)
+    if not settings.REQUIRE_SMS_OTP:
+        role = db.scalar(select(Role).where(Role.name == role_name))
+        if not role:
+            role = Role(name=role_name, display_name=role_name.replace("_", " ").title())
+            db.add(role)
+            db.flush()
+
+        user = User(
+            email=norm_email,
+            normalized_email=norm_email,
+            full_name=payload.full_name.strip(),
+            phone=norm_phone,
+            normalized_mobile=norm_phone,
+            password_hash=hash_password(payload.password),
+            role_id=role.id,
+            is_active=True,
+            is_verified=True,
+            email_verified=False,
+            mobile_verified=False,
+            account_status="active",
+            terms_version=payload.terms_version or "2026.1",
+            terms_accepted_at=now,
+        )
+        try:
+            db.add(user)
+            db.flush()
+
+            db.add(UserProfile(user_id=user.id))
+            if role_name == "buyer":
+                db.add(Buyer(user_id=user.id))
+            elif role_name == "owner":
+                db.add(Owner(user_id=user.id))
+            elif role_name == "agent":
+                db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
+            elif role_name == "tenant":
+                db.add(Tenant(user_id=user.id))
+            elif role_name == "builder":
+                slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
+                db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
+
+            send_notification(
+                db,
+                user_id=user.id,
+                event_type="welcome",
+                title="Welcome to INDIAN HOMES PROPERTIES",
+                message=f"Hello {user.full_name}, your {role.display_name} account is active.",
+                action_url="/dashboard",
+            )
+            log_audit(
+                db,
+                user_id=user.id,
+                action="user.register",
+                entity_type="user",
+                entity_id=user.id,
+                details=f"Registered as {role.name} (password mode)",
+                ip_address=request.client.host if request.client else None,
+            )
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=DUPLICATE_ACCOUNT_MSG,
+            )
+
+        return RegisterInitiateResponse(
+            otp_required=False,
+            account_activated=True,
+            registration_token=None,
+            masked_email=mask_email(norm_email) if norm_email else None,
+            masked_mobile=mask_phone(norm_phone),
+            email_verified=False,
+            mobile_verified=False,
+            cooldown_seconds=0,
+            expires_in_seconds=0,
+            message="Congratulations! Your account has been created successfully. You can now log in.",
+        )
+
     # Reuse or replace an incomplete PendingRegistration for this email/phone
     pending_filter = PendingRegistration.normalized_mobile == norm_phone
     if norm_email:
@@ -471,7 +552,6 @@ def register(payload: UserRegister, request: Request, db: Session = Depends(get_
         db.delete(p)
     db.flush()
 
-    now = datetime.now(timezone.utc)
     reg_token = generate_secure_token(32)
     pending = PendingRegistration(
         registration_token=reg_token,
@@ -597,7 +677,7 @@ def update_registration_contact(payload: RegisterContactUpdateRequest, db: Sessi
     }
 
 
-@router.post("/login", response_model=LoginChallengeResponse, dependencies=[Depends(rate_limit(30, 60))])
+@router.post("/login", response_model=LoginChallengeResponse, response_model_exclude_none=True, dependencies=[Depends(rate_limit(30, 60))])
 def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
     raw_identifier = (payload.identifier or payload.phone or (str(payload.email) if payload.email else "")).strip()
     if not raw_identifier:
@@ -665,6 +745,48 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account is suspended or inactive")
 
     _login_failures.pop(lock_key, None)
+
+    # Free Mobile + Password direct login mode (when REQUIRE_SMS_OTP is False)
+    if not settings.REQUIRE_SMS_OTP:
+        user.last_login_at = datetime.now(timezone.utc)
+        role_name = user.role.name if user.role else "buyer"
+        access_token = create_access_token(str(user.id), role_name)
+        refresh_token = create_refresh_token(str(user.id), role_name)
+        r_payload = decode_token(refresh_token)
+        db.add(
+            UserSession(
+                user_id=user.id,
+                refresh_jti=r_payload["jti"],
+                user_agent=request.headers.get("user-agent", "")[:300],
+                ip_address=client_ip,
+                expires_at=datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+            )
+        )
+        log_audit(
+            db,
+            user_id=user.id,
+            action="user.login",
+            entity_type="user",
+            entity_id=user.id,
+            details="Direct password login",
+            ip_address=client_ip,
+        )
+        db.commit()
+        return LoginChallengeResponse(
+            otp_required=False,
+            challenge_token=None,
+            channel=None,
+            masked_email=mask_email(user.email) if user.email else None,
+            masked_mobile=mask_phone(user.phone),
+            email_verified=bool(user.email_verified),
+            mobile_verified=bool(user.mobile_verified),
+            cooldown_seconds=0,
+            expires_in_seconds=0,
+            message="Login successful. Welcome to Indian Homes Properties!",
+            access_token=access_token,
+            refresh_token=refresh_token,
+            user=serialize_user(user),
+        )
 
     # Determine verified contact channels (never auto-mark unverified contacts as verified)
     email_verified = bool(user.email_verified)

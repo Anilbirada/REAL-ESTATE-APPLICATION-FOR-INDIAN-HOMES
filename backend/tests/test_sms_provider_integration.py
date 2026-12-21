@@ -135,3 +135,76 @@ def test_2factor_provider_success_and_rejection():
             assert mode == "gateway_rejected"
     finally:
         _restore_sms_settings(orig)
+
+
+def test_direct_password_mode_without_sms_otp(client):
+    orig_req = settings.REQUIRE_SMS_OTP
+    orig_sms = _snapshot_sms_settings()
+    try:
+        settings.REQUIRE_SMS_OTP = False
+        settings.APP_ENV = "production"
+        settings.SMS_PROVIDER = ""
+        settings.SMS_PROVIDER_URL = ""
+        settings.SMS_API_KEY = ""
+        settings.SMS_AUTH_KEY = ""
+
+        # 1. Register directly without SMS OTP
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Free Mode Owner",
+                "phone": "9845077788",
+                "country_code": "+91",
+                "password": "Password@2026",
+                "confirm_password": "Password@2026",
+                "role": "owner",
+                "terms_accepted": True,
+            },
+        )
+        assert reg.status_code == 201, reg.text
+        reg_data = reg.json()
+        assert reg_data["otp_required"] is False
+        assert reg_data["account_activated"] is True
+
+        # 2. Duplicate mobile still blocked
+        dup = client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Duplicate Owner",
+                "phone": "9845077788",
+                "country_code": "+91",
+                "password": "Password@2026",
+                "confirm_password": "Password@2026",
+                "role": "owner",
+                "terms_accepted": True,
+            },
+        )
+        assert dup.status_code == 409
+
+        # 3. Wrong password still rejected
+        bad_login = client.post(
+            "/api/v1/auth/login",
+            json={"phone": "9845077788", "country_code": "+91", "password": "WrongPassword@1"},
+        )
+        assert bad_login.status_code == 401
+
+        # 4. Direct login with correct password returns tokens and works on /auth/me
+        ok_login = client.post(
+            "/api/v1/auth/login",
+            json={"phone": "9845077788", "country_code": "+91", "password": "Password@2026"},
+        )
+        assert ok_login.status_code == 200, ok_login.text
+        login_data = ok_login.json()
+        assert login_data["otp_required"] is False
+        assert login_data["access_token"]
+        assert login_data["user"]["full_name"] == "Free Mode Owner"
+
+        me = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {login_data['access_token']}"},
+        )
+        assert me.status_code == 200
+        assert me.json()["user"]["phone"] == "+919845077788"
+    finally:
+        settings.REQUIRE_SMS_OTP = orig_req
+        _restore_sms_settings(orig_sms)

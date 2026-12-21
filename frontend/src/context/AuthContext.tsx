@@ -18,19 +18,24 @@ export interface AuthUser {
 
 export interface LoginChallenge {
   otp_required: boolean;
-  challenge_token: string;
-  channel: "sms" | "email";
-  masked_email: string;
-  masked_mobile: string;
+  challenge_token?: string | null;
+  channel?: "sms" | "email" | null;
+  masked_email?: string | null;
+  masked_mobile?: string | null;
   email_verified: boolean;
   mobile_verified: boolean;
   cooldown_seconds: number;
   expires_in_seconds: number;
   message: string;
+  access_token?: string | null;
+  refresh_token?: string | null;
+  user?: AuthUser | null;
 }
 
 export interface RegisterChallenge {
-  registration_token: string;
+  otp_required?: boolean;
+  account_activated?: boolean;
+  registration_token?: string | null;
   masked_email?: string | null;
   masked_mobile: string;
   email_verified: boolean;
@@ -158,10 +163,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       payload.phone = clean;
       payload.country_code = countryCode;
     }
-    return apiFetch("/auth/login", {
+    const data: LoginChallenge = await apiFetch("/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (!data.otp_required && data.access_token && data.refresh_token && data.user) {
+      localStorage.setItem("ih_access_token", data.access_token);
+      localStorage.setItem("ih_refresh_token", data.refresh_token);
+      setUser(data.user);
+      await refreshUserData();
+    }
+    return data;
   };
 
   const verifyLoginOtp = async (

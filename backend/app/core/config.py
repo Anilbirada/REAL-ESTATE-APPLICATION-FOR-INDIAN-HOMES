@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = ""
 
     GOOGLE_MAPS_API_KEY: str = ""
+    REQUIRE_SMS_OTP: bool = False  # Set to true when SMS_PROVIDER credentials are configured
     SMS_PROVIDER: str = ""  # "msg91", "2factor", or "custom"
     SMS_PROVIDER_URL: str = ""
     SMS_API_KEY: str = ""

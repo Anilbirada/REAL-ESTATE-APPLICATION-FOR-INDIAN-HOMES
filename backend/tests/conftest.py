@@ -13,6 +13,7 @@ _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_local_tmp
 _tmp_db.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="ih_uploads_", dir=_local_tmp)
+os.environ["REQUIRE_SMS_OTP"] = "true"
 
 from app.main import app  # noqa: E402
 from app.db.seed import seed_database  # noqa: E402

@@ -103,6 +103,13 @@ function RegisterForm() {
         terms_accepted: true,
         terms_version: config.terms_version || "2026.1",
       });
+      if (res.otp_required === false || res.account_activated) {
+        setSuccessMsg(res.message || "Congratulations! Your account has been created successfully. Redirecting to login...");
+        setTimeout(() => {
+          router.push(`/login${nextUrl !== "/dashboard" ? `?next=${encodeURIComponent(nextUrl)}` : ""}`);
+        }, 1200);
+        return;
+      }
       setChallenge(res);
       setMobileVerified(res.mobile_verified);
       setMobileCooldown(res.cooldown_seconds || 60);
@@ -207,7 +214,7 @@ function RegisterForm() {
                 Create Your {config.brand_name} Account
               </h1>
               <p className="mt-1 text-sm" style={{ color: "var(--color-text-muted)" }}>
-                Register using your mobile number. Mobile OTP verification is required to activate your account.
+                Register using your mobile number and password to list or find properties with 0% brokerage.
               </p>
 
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -342,8 +349,14 @@ function RegisterForm() {
                   </div>
                 )}
 
+                {successMsg && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800">
+                    {successMsg}
+                  </div>
+                )}
+
                 <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3">
-                  <UserPlus className="h-4 w-4" /> {busy ? "Sending Mobile OTP..." : "Continue & Verify Mobile OTP"}
+                  <UserPlus className="h-4 w-4" /> {busy ? "Creating Account..." : "Create Free Account"}
                 </button>
               </form>
 
@@ -354,7 +367,7 @@ function RegisterForm() {
                   className="font-bold underline"
                   style={{ color: "var(--color-primary)" }}
                 >
-                  Login with Mobile OTP
+                  Sign In
                 </Link>
               </p>
             </>
