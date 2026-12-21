@@ -93,6 +93,30 @@ class MobileOtpVerifyRequest(BaseModel):
     otp_code: str = Field(min_length=4, max_length=10)
 
 
+class OtpOnlySendRequest(BaseModel):
+    phone: str = Field(min_length=1, max_length=20)
+    country_code: str = Field(default="+91", max_length=8)
+
+
+class OtpOnlySendResponse(BaseModel):
+    sent: bool = True
+    masked_mobile: str
+    is_existing_user: bool
+    cooldown_seconds: int = 60
+    expires_in_seconds: int = 300
+    message: str
+
+
+class OtpOnlyVerifyRequest(BaseModel):
+    phone: str = Field(min_length=1, max_length=20)
+    country_code: str = Field(default="+91", max_length=8)
+    otp_code: str = Field(min_length=6, max_length=10)
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    role: str = Field(default="buyer", max_length=30)
+    terms_accepted: bool = False
+    terms_version: str = Field(default="2026.1", max_length=30)
+
+
 class RecoveryOtpSendRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=255)
     channel: str = Field(default="email", pattern="^(email|sms)$")

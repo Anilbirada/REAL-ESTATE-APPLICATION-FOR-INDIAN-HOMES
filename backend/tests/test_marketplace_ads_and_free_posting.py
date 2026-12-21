@@ -1,13 +1,34 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 from tests.conftest import login_as
 
 
 def test_otp_and_free_property_posting_immediate_live_and_zero_brokerage_rules(client):
-    # 1. Mobile OTP send & verify
-    otp_send = client.post("/api/v1/auth/otp/send?phone=%2B919876543210")
-    assert otp_send.status_code == 200
-    code = otp_send.json()["dev_otp_preview"]
-    assert client.post(f"/api/v1/auth/otp/verify?phone=%2B919876543210&otp_code={code}").json()["verified"] is True
+    # 1. Production Mobile OTP send & verify (never exposes OTP in API response)
+    captured_otp: list[str] = []
+    with (
+        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
+        patch("app.api.v1.auth.send_sms_otp", side_effect=lambda t, c, purpose="": (captured_otp.append(c) or True, "2factor")),
+    ):
+        otp_send = client.post(
+            "/api/v1/auth/otp-login/send",
+            json={"phone": "9876543210", "country_code": "+91"},
+        )
+        assert otp_send.status_code == 200, otp_send.text
+        assert "dev_otp_preview" not in otp_send.json()
+        otp_verify = client.post(
+            "/api/v1/auth/otp-login/verify",
+            json={
+                "phone": "9876543210",
+                "country_code": "+91",
+                "otp_code": captured_otp[-1],
+                "full_name": "Free Post Tester",
+                "role": "buyer",
+                "terms_accepted": True,
+            },
+        )
+        assert otp_verify.status_code == 200, otp_verify.text
+        assert otp_verify.json()["access_token"]
 
     # 2. Any ordinary user (e.g. buyer) can post a property FREE and it goes live immediately as Unverified
     buyer_h = login_as(client, "buyer@indianhomes.in")

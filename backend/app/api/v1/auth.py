@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 import re
 import secrets as py_secrets
 import time
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 import jwt
@@ -50,6 +50,9 @@ from app.schemas.schemas import (
     ProfileUpdate,
     MobileOtpSendRequest,
     MobileOtpVerifyRequest,
+    OtpOnlySendRequest,
+    OtpOnlySendResponse,
+    OtpOnlyVerifyRequest,
     MobilePasswordResetConfirm,
     RecoveryOtpSendRequest,
     RecoveryOtpVerifyRequest,
@@ -302,9 +305,20 @@ def _verify_otp_record(
             detail=f"Invalid OTP. Please try again. ({remaining} attempt(s) remaining)",
         )
 
-    rec.is_used = True
-    rec.verified_at = now
-    db.flush()
+    # Atomic single-use update to prevent OTP replay and concurrent verification races
+    result = db.execute(
+        update(RecoveryOTP)
+        .where(
+            RecoveryOTP.id == rec.id,
+            RecoveryOTP.is_used.is_(False),
+            RecoveryOTP.invalidated.is_(False),
+        )
+        .values(is_used=True, verified_at=now)
+    )
+    if result.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="OTP has already been used. Please request a new OTP.")
+    db.refresh(rec)
     return rec
 
 
@@ -995,6 +1009,7 @@ def refresh_token(payload: RefreshTokenRequest, db: Session = Depends(get_db)):
 
 @router.post("/logout")
 def logout(
+    response: Response,
     payload: RefreshTokenRequest | None = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -1009,6 +1024,13 @@ def logout(
                     session.is_revoked = True
         except jwt.PyJWTError:
             pass
+    else:
+        db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == current_user.id, UserSession.is_revoked.is_(False))
+            .values(is_revoked=True)
+        )
+    response.delete_cookie("ih_refresh_token")
     log_audit(db, user_id=current_user.id, action="user.logout", entity_type="user", entity_id=current_user.id)
     db.commit()
     return {"message": "Logged out successfully"}
@@ -1124,49 +1146,213 @@ def confirm_password_reset(payload: PasswordResetConfirm, db: Session = Depends(
     return {"message": "Password updated successfully"}
 
 
-@router.post("/otp/send", dependencies=[Depends(rate_limit(10, 60))])
-def send_mobile_otp(phone: str, db: Session = Depends(get_db)):
-    import random
-    from app.models.marketplace import PhoneOTP
+@router.post("/otp-login/send", response_model=OtpOnlySendResponse, dependencies=[Depends(rate_limit(10, 60))])
+@router.post("/otp/send", response_model=OtpOnlySendResponse, dependencies=[Depends(rate_limit(10, 60))])
+def otp_only_send(payload: OtpOnlySendRequest, request: Request, db: Session = Depends(get_db)):
+    """Production Mobile OTP-Only Authentication — Step 1: Send 6-digit SMS OTP."""
+    norm_phone = _resolve_phone_input(payload.phone, payload.country_code)
+    variants = phone_lookup_variants(norm_phone)
+    user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
 
-    cleaned = phone.strip()
-    if len(cleaned) < 8:
-        raise HTTPException(status_code=400, detail="Valid mobile number is required")
-    code = f"{random.randint(100000, 999999)}"
-    otp = PhoneOTP(
-        phone=cleaned,
-        otp_code=code,
-        is_verified=False,
-        expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+    if user:
+        if settings.APP_ENV == "production" and user.is_demo:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demo accounts are disabled in production. Please use your own mobile number.",
+            )
+        if user.is_suspended or not user.is_active or user.account_status == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is suspended or inactive. Please contact support.",
+            )
+
+    res = _issue_and_send_otp(
+        db,
+        channel="sms",
+        target=norm_phone,
+        purpose="mobile_otp_auth",
+        user_id=user.id if user else None,
     )
-    db.add(otp)
-    db.commit()
-    resp = {"phone": cleaned, "message": "OTP sent successfully (valid for 10 minutes)."}
-    if settings.APP_ENV != "production":
-        resp["dev_otp_preview"] = code
-    return resp
-
-
-@router.post("/otp/verify")
-def verify_mobile_otp(phone: str, otp_code: str, db: Session = Depends(get_db)):
-    from app.models.marketplace import PhoneOTP
-
-    cleaned = phone.strip()
-    rec = db.scalar(
-        select(PhoneOTP)
-        .where(PhoneOTP.phone == cleaned, PhoneOTP.otp_code == otp_code.strip())
-        .order_by(PhoneOTP.created_at.desc())
+    log_audit(
+        db,
+        user_id=user.id if user else None,
+        action="user.otp_auth_sent",
+        entity_type="user",
+        entity_id=user.id if user else None,
+        details=f"existing_user={bool(user)} target={mask_phone(norm_phone)}",
+        ip_address=request.client.host if request.client else None,
     )
-    if not rec:
-        raise HTTPException(status_code=400, detail="Invalid OTP code")
-    exp = rec.expires_at
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=timezone.utc)
-    if exp < datetime.now(timezone.utc):
-        raise HTTPException(status_code=400, detail="OTP has expired")
-    rec.is_verified = True
     db.commit()
-    return {"verified": True, "phone": cleaned}
+    return OtpOnlySendResponse(
+        sent=True,
+        masked_mobile=mask_phone(norm_phone),
+        is_existing_user=bool(user),
+        cooldown_seconds=res["cooldown_seconds"],
+        expires_in_seconds=res["expires_in_seconds"],
+        message="OTP sent successfully to your mobile number.",
+    )
+
+
+@router.post("/otp-login/verify", response_model=TokenResponse, dependencies=[Depends(rate_limit(20, 60))])
+@router.post("/otp/verify", response_model=TokenResponse, dependencies=[Depends(rate_limit(20, 60))])
+def otp_only_verify(
+    payload: OtpOnlyVerifyRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Production Mobile OTP-Only Authentication — Step 2: Verify OTP & issue JWT session."""
+    norm_phone = _resolve_phone_input(payload.phone, payload.country_code)
+    variants = phone_lookup_variants(norm_phone)
+    user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
+
+    if user:
+        if settings.APP_ENV == "production" and user.is_demo:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Demo accounts are disabled in production.",
+            )
+        if user.is_suspended or not user.is_active or user.account_status == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is suspended or inactive.",
+            )
+    else:
+        # Validate new user registration fields BEFORE consuming the OTP
+        role_name = (payload.role or "buyer").lower().strip()
+        if role_name not in PUBLIC_REGISTRATION_ROLES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Public registration only supports roles: {', '.join(sorted(PUBLIC_REGISTRATION_ROLES))}",
+            )
+        if not payload.full_name or len(payload.full_name.strip()) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please enter your full name to complete registration.",
+            )
+        if not payload.terms_accepted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please accept the Terms and Conditions and Privacy Policy to create your account.",
+            )
+
+    # Cryptographically verify salted OTP hash with 5-min expiry, attempt lockout, and atomic single-use
+    _verify_otp_record(
+        db,
+        target=norm_phone,
+        purpose="mobile_otp_auth",
+        otp_code=payload.otp_code,
+    )
+
+    now = datetime.now(timezone.utc)
+    client_ip = request.client.host if request.client else None
+
+    if user is None:
+        role_name = (payload.role or "buyer").lower().strip()
+        role = db.scalar(select(Role).where(Role.name == role_name))
+        if not role:
+            role = Role(name=role_name, display_name=role_name.replace("_", " ").title())
+            db.add(role)
+            db.flush()
+
+        user = User(
+            email=None,
+            normalized_email=None,
+            full_name=payload.full_name.strip(),
+            phone=norm_phone,
+            normalized_mobile=norm_phone,
+            password_hash=hash_password(generate_secure_token(32)),
+            role_id=role.id,
+            is_active=True,
+            is_verified=True,
+            email_verified=False,
+            mobile_verified=True,
+            account_status="active",
+            terms_version=payload.terms_version or "2026.1",
+            terms_accepted_at=now,
+            last_login_at=now,
+        )
+        try:
+            db.add(user)
+            db.flush()
+
+            db.add(UserProfile(user_id=user.id))
+            if role_name == "buyer":
+                db.add(Buyer(user_id=user.id))
+            elif role_name == "owner":
+                db.add(Owner(user_id=user.id))
+            elif role_name == "agent":
+                db.add(Agent(user_id=user.id, agency_name=f"{user.full_name} Realty"))
+            elif role_name == "tenant":
+                db.add(Tenant(user_id=user.id))
+            elif role_name == "builder":
+                slug = f"{user.full_name.lower().replace(' ', '-')}-{user.id}"
+                db.add(Builder(user_id=user.id, company_name=f"{user.full_name} Developers", slug=slug))
+
+            send_notification(
+                db,
+                user_id=user.id,
+                event_type="welcome",
+                title="Welcome to INDIAN HOMES PROPERTIES",
+                message=f"Hello {user.full_name}, your mobile number is verified and your {role.display_name} account is active.",
+                action_url="/dashboard",
+            )
+            log_audit(
+                db,
+                user_id=user.id,
+                action="user.otp_register_and_login",
+                entity_type="user",
+                entity_id=user.id,
+                details=f"Registered via mobile OTP as {role.name}",
+                ip_address=client_ip,
+            )
+        except IntegrityError:
+            db.rollback()
+            # Concurrent registration race: fetch the existing user instead of duplicating
+            user = db.scalar(select(User).where(User.phone.in_(variants), User.deleted_at.is_(None)))
+            if not user:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_ACCOUNT_MSG)
+    else:
+        user.mobile_verified = True
+        user.is_verified = True
+        user.normalized_mobile = user.normalized_mobile or norm_phone
+        user.last_login_at = now
+        log_audit(
+            db,
+            user_id=user.id,
+            action="user.otp_login",
+            entity_type="user",
+            entity_id=user.id,
+            details="Authenticated via mobile OTP",
+            ip_address=client_ip,
+        )
+
+    role_name = user.role.name if user.role else "buyer"
+    access_token = create_access_token(str(user.id), role_name)
+    refresh_token = create_refresh_token(str(user.id), role_name)
+    r_payload = decode_token(refresh_token)
+
+    db.add(
+        UserSession(
+            user_id=user.id,
+            refresh_jti=r_payload["jti"],
+            user_agent=request.headers.get("user-agent", "")[:300],
+            ip_address=client_ip,
+            expires_at=now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        )
+    )
+    db.commit()
+
+    # Set secure HttpOnly refresh cookie alongside JWT response
+    response.set_cookie(
+        key="ih_refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=bool(settings.COOKIE_SECURE or settings.APP_ENV == "production"),
+        samesite="lax",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+    )
+    return TokenResponse(access_token=access_token, refresh_token=refresh_token, user=serialize_user(user))
 
 
 def _resolve_phone_input(phone: str, country_code: str = "+91") -> str:

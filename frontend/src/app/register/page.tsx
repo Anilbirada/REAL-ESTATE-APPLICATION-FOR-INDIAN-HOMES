@@ -9,10 +9,9 @@ import {
   Smartphone,
   ShieldCheck,
   RefreshCw,
-  Edit3,
+  ArrowLeft,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
-import { useAuth, RegisterChallenge } from "@/context/AuthContext";
+import { useAuth, OtpOnlySendResponse } from "@/context/AuthContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
 import OtpInput from "@/components/OtpInput";
 
@@ -25,7 +24,7 @@ const COUNTRY_CODES = [
 ];
 
 function RegisterForm() {
-  const { register } = useAuth();
+  const { sendOtpOnly, verifyOtpOnly } = useAuth();
   const { config } = useSiteConfig();
   const router = useRouter();
   const params = useSearchParams();
@@ -35,8 +34,6 @@ function RegisterForm() {
     full_name: "",
     phone: "",
     country_code: "+91",
-    password: "",
-    confirm_password: "",
     role: params.get("role") || "buyer",
   });
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -44,47 +41,32 @@ function RegisterForm() {
   const [successMsg, setSuccessMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Step 2: Mobile OTP verification state
-  const [challenge, setChallenge] = useState<RegisterChallenge | null>(null);
-  const [mobileOtp, setMobileOtp] = useState("");
-  const [mobileVerified, setMobileVerified] = useState(false);
-  const [mobileCooldown, setMobileCooldown] = useState(0);
-  const [verifyingMobile, setVerifyingMobile] = useState(false);
-
-  // Change mobile inline editor (allowed before verification)
-  const [editingMobile, setEditingMobile] = useState(false);
-  const [newMobile, setNewMobile] = useState("");
+  const [otpState, setOtpState] = useState<OtpOnlySendResponse | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
-    if (mobileCooldown <= 0) return;
-    const t = setInterval(() => setMobileCooldown((c) => Math.max(0, c - 1)), 1000);
+    if (cooldown <= 0) return;
+    const t = setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearInterval(t);
-  }, [mobileCooldown]);
+  }, [cooldown]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSuccessMsg("");
-    const cleanPhone = form.phone.trim();
-    const phoneDigits = cleanPhone.replace(/\D/g, "");
-    if (phoneDigits.length < 10) {
-      setError("Please enter a valid 10-digit mobile number.");
+    if (form.full_name.trim().length < 2) {
+      setError("Please enter your full name.");
       return;
     }
-    if (
-      form.password.length < 8 ||
-      !/[A-Z]/.test(form.password) ||
-      !/[a-z]/.test(form.password) ||
-      !/\d/.test(form.password) ||
-      !/[^A-Za-z0-9]/.test(form.password)
-    ) {
-      setError(
-        "Password must be at least 8 characters and include uppercase, lowercase, number, and special character."
-      );
+    const cleaned = form.phone.trim().replace(/\s+/g, "");
+    const digits = cleaned.replace(/\D/g, "");
+    if (form.country_code === "+91" && digits.length !== 10) {
+      setError("Please enter a valid 10-digit Indian mobile number.");
       return;
     }
-    if (form.password !== form.confirm_password) {
-      setError("Password and Confirm Password do not match.");
+    if (digits.length < 8) {
+      setError("Please enter a valid mobile number.");
       return;
     }
     if (!termsAccepted) {
@@ -93,131 +75,98 @@ function RegisterForm() {
     }
     setBusy(true);
     try {
-      const res = await register({
-        full_name: form.full_name.trim(),
-        phone: cleanPhone,
-        country_code: form.country_code,
-        password: form.password,
-        confirm_password: form.confirm_password,
-        role: form.role,
-        terms_accepted: true,
-        terms_version: config.terms_version || "2026.1",
-      });
-      if (res.otp_required === false || res.account_activated) {
-        setSuccessMsg(res.message || "Congratulations! Your account has been created successfully. Redirecting to login...");
-        setTimeout(() => {
-          router.push(`/login${nextUrl !== "/dashboard" ? `?next=${encodeURIComponent(nextUrl)}` : ""}`);
-        }, 1200);
-        return;
-      }
-      setChallenge(res);
-      setMobileVerified(res.mobile_verified);
-      setMobileCooldown(res.cooldown_seconds || 60);
-      setSuccessMsg("OTP sent successfully to your mobile number.");
+      const res = await sendOtpOnly(cleaned, form.country_code);
+      setOtpState(res);
+      setOtpCode("");
+      setCooldown(res.cooldown_seconds || 60);
+      setSuccessMsg(
+        res.is_existing_user
+          ? "This mobile number is already registered. Enter the OTP to sign in to your existing account."
+          : res.message || "OTP sent successfully to your mobile number."
+      );
     } catch (err: any) {
-      setError(err.message || "Registration failed");
+      setError(err.message || "Unable to send OTP right now. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  const handleVerifyMobile = async () => {
-    if (!challenge || mobileOtp.length !== 6) {
-      setError("Please enter the 6-digit mobile OTP.");
-      return;
-    }
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpState) return;
     setError("");
     setSuccessMsg("");
-    setVerifyingMobile(true);
+    if (otpCode.trim().length !== 6) {
+      setError("Please enter the 6-digit OTP sent to your mobile number.");
+      return;
+    }
+    setBusy(true);
     try {
-      const res = await apiFetch("/auth/register/verify-mobile", {
-        method: "POST",
-        body: JSON.stringify({
-          registration_token: challenge.registration_token,
-          otp_code: mobileOtp,
-        }),
+      await verifyOtpOnly({
+        phone: form.phone.trim().replace(/\s+/g, ""),
+        country_code: form.country_code,
+        otp_code: otpCode.trim(),
+        full_name: form.full_name.trim(),
+        role: form.role,
+        terms_accepted: true,
+        terms_version: config.terms_version || "2026.1",
       });
-      setMobileVerified(true);
-      setSuccessMsg(res.message || "Congratulations! Your account has been successfully verified and created.");
-      if (res.account_activated) {
-        setTimeout(() => {
-          router.push(`/login${nextUrl !== "/dashboard" ? `?next=${encodeURIComponent(nextUrl)}` : ""}`);
-        }, 1600);
-      }
+      setSuccessMsg(
+        otpState.is_existing_user
+          ? "Signed in to your existing account! Redirecting..."
+          : "Congratulations! Your account has been verified and created."
+      );
+      setTimeout(() => {
+        router.push(nextUrl);
+      }, 600);
     } catch (err: any) {
-      setError(err.message || "Invalid mobile OTP.");
+      setError(err.message || "Invalid or expired OTP. Please try again.");
     } finally {
-      setVerifyingMobile(false);
+      setBusy(false);
     }
   };
 
   const handleResend = async () => {
-    if (!challenge) return;
+    if (cooldown > 0 || busy) return;
     setError("");
     setSuccessMsg("");
+    setBusy(true);
     try {
-      const res = await apiFetch("/auth/register/resend-otp", {
-        method: "POST",
-        body: JSON.stringify({
-          registration_token: challenge.registration_token,
-          channel: "sms",
-        }),
-      });
-      setMobileCooldown(res.cooldown_seconds || 60);
-      setSuccessMsg(res.message || "OTP sent successfully.");
+      const res = await sendOtpOnly(form.phone.trim().replace(/\s+/g, ""), form.country_code);
+      setOtpState(res);
+      setOtpCode("");
+      setCooldown(res.cooldown_seconds || 60);
+      setSuccessMsg("A new 6-digit OTP has been sent to your mobile number.");
     } catch (err: any) {
       setError(err.message || "Could not resend OTP.");
-    }
-  };
-
-  const handleUpdateMobile = async () => {
-    if (!challenge) return;
-    setError("");
-    setSuccessMsg("");
-    try {
-      const res = await apiFetch("/auth/register/update-contact", {
-        method: "POST",
-        body: JSON.stringify({
-          registration_token: challenge.registration_token,
-          phone: newMobile.trim(),
-          country_code: form.country_code,
-        }),
-      });
-      setChallenge((prev) =>
-        prev
-          ? {
-              ...prev,
-              masked_mobile: res.masked_mobile,
-            }
-          : prev
-      );
-      setEditingMobile(false);
-      setMobileOtp("");
-      setMobileCooldown(60);
-      setSuccessMsg(res.message || "Mobile updated and fresh OTP sent.");
-    } catch (err: any) {
-      setError(err.message || "Failed to update mobile number.");
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-surface)] py-12 transition-colors duration-300">
+    <div className="min-h-screen bg-[var(--color-surface)] py-10 sm:py-14 transition-colors duration-300">
       <div className="mx-auto max-w-lg px-4">
         <div className="card-premium p-6 sm:p-8">
-          <span className="inline-flex items-center rounded-xl bg-white/95 px-3 py-1.5 shadow-sm">
-            <img src="/logo.png" alt={config.brand_name} className="h-11 w-auto" />
-          </span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center rounded-xl bg-white/95 px-3 py-1.5 shadow-sm">
+              <img src="/logo.png" alt={config.brand_name} className="h-11 w-auto" />
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+              <ShieldCheck className="h-3.5 w-3.5" /> Mobile OTP
+            </span>
+          </div>
 
-          {!challenge ? (
+          {!otpState ? (
             <>
               <h1 className="mt-5 text-2xl font-extrabold" style={{ color: "var(--color-text)" }}>
                 Create Your {config.brand_name} Account
               </h1>
               <p className="mt-1 text-sm" style={{ color: "var(--color-text-muted)" }}>
-                Register using your mobile number and password to list or find properties with 0% brokerage.
+                Register quickly with your mobile number and a 6-digit OTP — 0% brokerage.
               </p>
 
-              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+              <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
                 <div>
                   <label className="text-xs font-bold" style={{ color: "var(--color-text)" }}>
                     Account Role
@@ -228,10 +177,10 @@ function RegisterForm() {
                     className="input-premium mt-1"
                   >
                     <option value="buyer">Buyer — Search, Shortlist &amp; Save Homes</option>
-                    <option value="owner">Property Owner / Seller — List &amp; Sell/Rent</option>
-                    <option value="agent">Real Estate Agent — CRM, Listings &amp; Commissions</option>
+                    <option value="owner">Property Owner / Seller — Post Property Free</option>
+                    <option value="agent">Real Estate Agent — CRM &amp; Listings</option>
                     <option value="builder">Builder / Developer — Manage Projects</option>
-                    <option value="tenant">Tenant — Rent &amp; Maintenance Portal</option>
+                    <option value="tenant">Tenant — Rent Portal</option>
                   </select>
                 </div>
 
@@ -265,45 +214,21 @@ function RegisterForm() {
                         </option>
                       ))}
                     </select>
-                    <input
-                      required
-                      type="tel"
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="9876543210"
-                      className="input-premium flex-1"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="text-xs font-bold" style={{ color: "var(--color-text)" }}>
-                      Password *
-                    </label>
-                    <input
-                      required
-                      minLength={8}
-                      type="password"
-                      value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                      placeholder="Min 8 chars, strong"
-                      className="input-premium mt-1"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold" style={{ color: "var(--color-text)" }}>
-                      Confirm Password *
-                    </label>
-                    <input
-                      required
-                      minLength={8}
-                      type="password"
-                      value={form.confirm_password}
-                      onChange={(e) => setForm({ ...form, confirm_password: e.target.value })}
-                      placeholder="Re-enter password"
-                      className="input-premium mt-1"
-                    />
+                    <div className="relative flex-1">
+                      <Smartphone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                      <input
+                        required
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={15}
+                        value={form.phone}
+                        onChange={(e) =>
+                          setForm({ ...form, phone: e.target.value.replace(/[^\d\s-]/g, "") })
+                        }
+                        placeholder="9876543210"
+                        className="input-premium pl-10"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -320,7 +245,12 @@ function RegisterForm() {
                   />
                   <span className="leading-relaxed" style={{ color: "var(--color-text-muted)" }}>
                     I agree to the{" "}
-                    <Link href="/terms-and-conditions" target="_blank" className="font-bold underline" style={{ color: "var(--color-primary)" }}>
+                    <Link
+                      href="/terms-and-conditions"
+                      target="_blank"
+                      className="font-bold underline"
+                      style={{ color: "var(--color-primary)" }}
+                    >
                       Terms and Conditions
                     </Link>{" "}
                     and Privacy Policy.
@@ -328,35 +258,16 @@ function RegisterForm() {
                 </label>
 
                 {error && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-700">
-                    <p>{error}</p>
-                    {(error.toLowerCase().includes("already exists") || error.toLowerCase().includes("log in")) && (
-                      <div className="mt-2.5 flex flex-wrap gap-2">
-                        <Link
-                          href="/login"
-                          className="inline-flex items-center rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
-                        >
-                          Login
-                        </Link>
-                        <Link
-                          href="/forgot-password"
-                          className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                        >
-                          Forgot Password
-                        </Link>
-                      </div>
-                    )}
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-700"
+                  >
+                    {error}
                   </div>
                 )}
 
-                {successMsg && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800">
-                    {successMsg}
-                  </div>
-                )}
-
-                <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3">
-                  <UserPlus className="h-4 w-4" /> {busy ? "Creating Account..." : "Create Free Account"}
+                <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3 font-extrabold">
+                  <UserPlus className="h-4 w-4" /> {busy ? "Sending OTP..." : "Send OTP"}
                 </button>
               </form>
 
@@ -367,116 +278,88 @@ function RegisterForm() {
                   className="font-bold underline"
                   style={{ color: "var(--color-primary)" }}
                 >
-                  Sign In
+                  Sign In with OTP
                 </Link>
               </p>
             </>
           ) : (
-            <div className="mt-5 space-y-5">
+            <form onSubmit={handleVerifyOtp} className="mt-5 space-y-5">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-extrabold text-white">
-                  <ShieldCheck className="h-3.5 w-3.5" /> Mandatory Mobile OTP Verification
-                </span>
-                <h1 className="mt-3 text-2xl font-extrabold" style={{ color: "var(--color-text)" }}>
+                <h1 className="text-2xl font-extrabold" style={{ color: "var(--color-text)" }}>
                   Verify Your Mobile Number
                 </h1>
                 <p className="mt-1 text-xs" style={{ color: "var(--color-text-muted)" }}>
-                  Enter the 6-digit OTP sent to your mobile number. OTP expires in 5 minutes.
+                  Enter the 6-digit OTP sent to{" "}
+                  <span className="font-bold" style={{ color: "var(--color-text)" }}>
+                    {otpState.masked_mobile}
+                  </span>
+                  . OTP expires in 5 minutes.
                 </p>
               </div>
 
               {successMsg && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
-                  {successMsg}
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{successMsg}</span>
                 </div>
               )}
+
               {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+                >
                   {error}
                 </div>
               )}
 
-              <div
-                className="rounded-2xl border p-4 space-y-3"
-                style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Smartphone className="h-4 w-4" style={{ color: "var(--color-primary)" }} />
-                    <div>
-                      <p className="text-xs font-extrabold">Mobile Verification</p>
-                      <p className="text-[11px]" style={{ color: "var(--color-text-muted)" }}>
-                        {challenge.masked_mobile}
-                      </p>
-                    </div>
-                  </div>
-                  {mobileVerified ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                      <CheckCircle2 className="h-3 w-3" /> Verified
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setEditingMobile((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold underline"
-                      style={{ color: "var(--color-primary)" }}
-                    >
-                      <Edit3 className="h-3 w-3" /> Change Mobile
-                    </button>
-                  )}
-                </div>
-
-                {editingMobile && !mobileVerified && (
-                  <div className="flex gap-2">
-                    <input
-                      type="tel"
-                      value={newMobile}
-                      onChange={(e) => setNewMobile(e.target.value)}
-                      placeholder="New mobile number"
-                      className="input-premium flex-1 !py-1.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleUpdateMobile}
-                      className="btn-gradient-primary !px-3 !py-1.5 text-xs"
-                    >
-                      Update
-                    </button>
-                  </div>
-                )}
-
-                {!mobileVerified && (
-                  <>
-                    <OtpInput
-                      value={mobileOtp}
-                      onChange={setMobileOtp}
-                      label="Mobile OTP"
-                      idPrefix="reg-mobile-otp"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        disabled={mobileCooldown > 0}
-                        onClick={handleResend}
-                        className="inline-flex items-center gap-1 text-xs font-bold disabled:opacity-50"
-                        style={{ color: "var(--color-primary)" }}
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        {mobileCooldown > 0 ? `Resend in ${mobileCooldown}s` : "Resend Mobile OTP"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={verifyingMobile || mobileOtp.length !== 6}
-                        onClick={handleVerifyMobile}
-                        className="btn-gradient-emerald !px-4 !py-2 text-xs font-extrabold disabled:opacity-50"
-                      >
-                        {verifyingMobile ? "Verifying..." : "Verify & Create Account"}
-                      </button>
-                    </div>
-                  </>
-                )}
+              <div>
+                <label className="mb-2 block text-xs font-bold" style={{ color: "var(--color-text)" }}>
+                  Enter 6-Digit OTP
+                </label>
+                <OtpInput value={otpCode} onChange={setOtpCode} disabled={busy} />
               </div>
-            </div>
+
+              <button
+                type="submit"
+                disabled={busy || otpCode.length !== 6}
+                className="btn-gradient-primary w-full py-3 font-extrabold"
+              >
+                <ShieldCheck className="h-4 w-4" />{" "}
+                {busy
+                  ? "Verifying..."
+                  : otpState.is_existing_user
+                  ? "Verify & Sign In"
+                  : "Verify & Create Account"}
+              </button>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpState(null);
+                    setOtpCode("");
+                    setError("");
+                    setSuccessMsg("");
+                  }}
+                  className="inline-flex items-center gap-1 font-semibold hover:underline"
+                  style={{ color: "var(--color-text-muted)" }}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Change Mobile Number
+                </button>
+
+                <button
+                  type="button"
+                  disabled={cooldown > 0 || busy}
+                  onClick={handleResend}
+                  className="inline-flex items-center gap-1 font-bold disabled:opacity-50"
+                  style={{ color: "var(--color-primary)" }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
+                </button>
+              </div>
+            </form>
           )}
         </div>
       </div>
@@ -486,7 +369,7 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="p-16 text-center text-sm text-slate-500">Loading registration...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[var(--color-surface)]" />}>
       <RegisterForm />
     </Suspense>
   );

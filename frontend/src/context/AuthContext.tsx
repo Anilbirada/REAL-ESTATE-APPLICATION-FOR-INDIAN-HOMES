@@ -45,12 +45,31 @@ export interface RegisterChallenge {
   message: string;
 }
 
+export interface OtpOnlySendResponse {
+  sent: boolean;
+  masked_mobile: string;
+  is_existing_user: boolean;
+  cooldown_seconds: number;
+  expires_in_seconds: number;
+  message: string;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   wishlistIds: number[];
   compareIds: number[];
   unreadNotifications: number;
+  sendOtpOnly: (phone: string, countryCode?: string) => Promise<OtpOnlySendResponse>;
+  verifyOtpOnly: (payload: {
+    phone: string;
+    country_code?: string;
+    otp_code: string;
+    full_name?: string;
+    role?: string;
+    terms_accepted?: boolean;
+    terms_version?: string;
+  }) => Promise<AuthUser>;
   login: (identifier: string, password: string, countryCode?: string) => Promise<LoginChallenge>;
   verifyLoginOtp: (challengeToken: string, otpCode: string, channel: "sms" | "email") => Promise<AuthUser>;
   resendLoginOtp: (challengeToken: string, channel: "sms" | "email") => Promise<{ cooldown_seconds: number; message: string }>;
@@ -153,6 +172,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshUserData();
   }, [refreshUserData]);
+
+  const sendOtpOnly = async (phone: string, countryCode = "+91"): Promise<OtpOnlySendResponse> => {
+    return apiFetch("/auth/otp-login/send", {
+      method: "POST",
+      body: JSON.stringify({
+        phone: phone.trim(),
+        country_code: countryCode,
+      }),
+    });
+  };
+
+  const verifyOtpOnly = async (payload: {
+    phone: string;
+    country_code?: string;
+    otp_code: string;
+    full_name?: string;
+    role?: string;
+    terms_accepted?: boolean;
+    terms_version?: string;
+  }): Promise<AuthUser> => {
+    const data = await apiFetch("/auth/otp-login/verify", {
+      method: "POST",
+      body: JSON.stringify({
+        phone: payload.phone.trim(),
+        country_code: payload.country_code || "+91",
+        otp_code: payload.otp_code.trim(),
+        full_name: payload.full_name?.trim() || undefined,
+        role: payload.role || "buyer",
+        terms_accepted: payload.terms_accepted ?? false,
+        terms_version: payload.terms_version || "2026.1",
+      }),
+    });
+    localStorage.setItem("ih_access_token", data.access_token);
+    localStorage.setItem("ih_refresh_token", data.refresh_token);
+    setUser(data.user);
+    await refreshUserData();
+    return data.user;
+  };
 
   const login = async (identifier: string, password: string, countryCode = "+91"): Promise<LoginChallenge> => {
     const clean = identifier.trim();
@@ -275,6 +332,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         wishlistIds,
         compareIds,
         unreadNotifications,
+        sendOtpOnly,
+        verifyOtpOnly,
         login,
         verifyLoginOtp,
         resendLoginOtp,
