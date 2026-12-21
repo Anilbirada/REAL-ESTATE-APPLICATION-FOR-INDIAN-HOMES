@@ -32,12 +32,16 @@ def seed_marketplace_enhancements(db: Session) -> dict:
     if not adv_user:
         adv_user = User(
             email="advertiser@indianhomes.in",
+            normalized_email="advertiser@indianhomes.in",
             full_name="Nikhil Bansal",
-            phone="+91-9800000061",
+            phone="+919800000061",
+            normalized_mobile="+919800000061",
             password_hash=hash_password("IndianHomes@2026"),
             role_id=adv_role.id,
             is_active=True,
             is_verified=True,
+            email_verified=True,
+            mobile_verified=True,
             is_demo=True,
         )
         db.add(adv_user)

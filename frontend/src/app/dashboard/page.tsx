@@ -8,9 +8,11 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import SiteSettingsTab from "@/components/dashboard/SiteSettingsTab";
+import ProfileSecurityTab from "@/components/dashboard/ProfileSecurityTab";
 import AdminAnalyticsTab from "@/components/dashboard/AdminAnalyticsTab";
 import CrmTab from "@/components/dashboard/CrmTab";
 import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab";
+import PropertyPostingManagementTab from "@/components/dashboard/PropertyPostingManagementTab";
 import LocationManagementTab from "@/components/dashboard/LocationManagementTab";
 import AdvertisementsTab from "@/components/dashboard/AdvertisementsTab";
 import {
@@ -39,6 +41,7 @@ function DashboardInner() {
   const tabs = isStaff || hasCrm || canManageAds
     ? [
         ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
+        ...(isAdmin ? [{ id: "posting_mgmt", label: "Property Posting Mgmt", icon: Building2 }] : []),
         { id: "properties", label: "My Properties", icon: Building2 },
         ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
         { id: "visits", label: "Site Visits", icon: CalendarCheck },
@@ -92,7 +95,7 @@ function DashboardInner() {
             </span>
             <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">Welcome back, {user.full_name}</h1>
           </div>
-          <p className="text-xs font-medium text-slate-500">{user.email}</p>
+          <p className="text-xs font-medium text-slate-500">{user.phone || user.email || ""}</p>
         </div>
       </div>
 
@@ -124,6 +127,7 @@ function DashboardInner() {
           {/* Main Content */}
           <section className="lg:col-span-9">
             {activeTab === "analytics" && <AdminAnalyticsTab />}
+            {activeTab === "posting_mgmt" && isAdmin && <PropertyPostingManagementTab />}
             {activeTab === "properties" && <PropertyManagementTab />}
             {activeTab === "crm" && <CrmTab />}
             {activeTab === "visits" && <SiteVisitsTab />}
@@ -136,29 +140,7 @@ function DashboardInner() {
             {activeTab === "locations" && <LocationManagementTab />}
             {activeTab === "users" && <AdminUsersTab />}
             {activeTab === "site_settings" && isAdmin && <SiteSettingsTab />}
-            {activeTab === "profile" && (
-              <div className="card-premium p-6 space-y-4">
-                <h2 className="text-xl font-extrabold text-[var(--color-text)]">My Profile</h2>
-                <div className="grid gap-4 sm:grid-cols-2 text-sm">
-                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
-                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Full Name</p>
-                    <p className="mt-1 font-bold">{user.full_name}</p>
-                  </div>
-                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
-                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Account Role</p>
-                    <p className="mt-1 font-bold">{user.role_display}</p>
-                  </div>
-                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
-                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Email Address</p>
-                    <p className="mt-1 font-bold">{user.email}</p>
-                  </div>
-                  <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-surface)" }}>
-                    <p className="text-xs font-bold uppercase text-[var(--color-text-muted)]">Mobile Number</p>
-                    <p className="mt-1 font-bold">{user.phone || "Not provided"}</p>
-                  </div>
-                </div>
-              </div>
-            )}
+            {activeTab === "profile" && <ProfileSecurityTab />}
             {activeTab === "theme" && (
               <div className="card-premium p-6 space-y-5">
                 <div>

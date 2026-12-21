@@ -35,6 +35,7 @@ class Agent(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    agent_code: Mapped[Optional[str]] = mapped_column(String(40), unique=True, nullable=True, index=True)
     agency_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     photo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     rera_license_no: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

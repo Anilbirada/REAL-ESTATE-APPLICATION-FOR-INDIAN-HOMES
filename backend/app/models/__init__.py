@@ -37,6 +37,11 @@ from app.models.marketplace import (
     HomepageMedia,
     CategoryMedia,
 )
+from app.models.auth_otp import (
+    OtpChallenge,
+    SmsDeliveryLog,
+    AuthenticationAuditLog,
+)
 
 __all__ = [
     "Role",
@@ -86,4 +91,7 @@ __all__ = [
     "AdvertisementEvent",
     "HomepageMedia",
     "CategoryMedia",
+    "OtpChallenge",
+    "SmsDeliveryLog",
+    "AuthenticationAuditLog",
 ]

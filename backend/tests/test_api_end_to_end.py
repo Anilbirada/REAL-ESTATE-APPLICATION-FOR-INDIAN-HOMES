@@ -46,13 +46,14 @@ def test_auth_register_login_refresh_profile_logout(client):
 
     # Prevent public admin registration
     bad_role = client.post(
-        "/api/v1/auth/register",
+        "/api/v1/otp/send",
         json={
+            "purpose": "register",
             "email": "hacker@example.com",
             "full_name": "Bad Actor",
-            "phone": "9899999998",
-            "password": "StrongPassword@123",
+            "mobile": "9899999998",
             "role": "super_admin",
+            "terms_accepted": True,
         },
     )
     assert bad_role.status_code == 400
@@ -71,9 +72,9 @@ def test_auth_register_login_refresh_profile_logout(client):
     out = client.post("/api/v1/auth/logout", headers=headers, json={"refresh_token": new_refresh})
     assert out.status_code == 200
 
-    # Password reset request should not leak account existence
+    # Retired password reset endpoint returns 410 Gone
     pr = client.post("/api/v1/auth/password-reset/request", json={"email": "newbuyer@example.com"})
-    assert pr.status_code == 200
+    assert pr.status_code == 410
 
 
 def test_property_search_filters_and_crud_and_moderation(client):

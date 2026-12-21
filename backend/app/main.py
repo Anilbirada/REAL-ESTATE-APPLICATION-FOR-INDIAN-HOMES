@@ -9,8 +9,10 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads
 from app.api.v1.admin import get_public_site_config
+from app.otp.exceptions import OtpEngineError
+from app.sms.provider_factory import get_sms_provider_status
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -49,10 +51,33 @@ def _ensure_schema_columns() -> None:
             ("verified_at", ts_type),
             ("locked_until", ts_type),
         ],
+        "user_sessions": [
+            ("session_id", "VARCHAR(64)"),
+            ("prev_refresh_jti", "VARCHAR(64)"),
+            ("revoked_at", ts_type),
+            ("rotated_at", ts_type),
+            ("last_used_at", ts_type),
+            ("auth_time", ts_type),
+            ("absolute_expires_at", ts_type),
+        ],
+        "agents": [
+            ("agent_code", "VARCHAR(40)"),
+        ],
         "properties": [
             ("building_age", "VARCHAR(40)"),
             ("is_company_managed", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
             ("is_resale", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("post_category", "VARCHAR(60)"),
+            ("project_name", "VARCHAR(150)"),
+            ("bachelors_allowed", "BOOLEAN"),
+            ("meals_included", "BOOLEAN"),
+            ("plot_length_ft", "DOUBLE PRECISION" if is_pg else "FLOAT"),
+            ("plot_breadth_ft", "DOUBLE PRECISION" if is_pg else "FLOAT"),
+            ("washrooms", "INTEGER"),
+            ("extra_specs", "TEXT"),
+            ("created_by_user_id", "INTEGER"),
+            ("listing_contact_user_id", "INTEGER"),
+            ("listing_contact_type", "VARCHAR(20) NOT NULL DEFAULT 'owner'"),
         ],
         "property_images": [
             ("mime_type", "VARCHAR(80)"),
@@ -111,6 +136,35 @@ def _bootstrap_vercel_db() -> None:
             if loc_count < 100:
                 from app.db.bengaluru_seed import seed_bengaluru_ecosystem
                 seed_bengaluru_ecosystem(db)
+
+            # Optional operator bootstrap for the very first Super Admin (OTP-only, no password)
+            if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
+                from app.core.security import is_valid_indian_mobile, normalize_phone
+                from app.models.users import User, UserProfile
+                if is_valid_indian_mobile(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91"):
+                    norm_sa = normalize_phone(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91")
+                    sa_role = db.scalar(select(Role).where(Role.name == "super_admin"))
+                    if sa_role and norm_sa:
+                        existing_sa = db.scalar(
+                            select(User).where(
+                                (User.normalized_mobile == norm_sa) | (User.phone == norm_sa)
+                            )
+                        )
+                        if not existing_sa:
+                            sa_user = User(
+                                full_name=(settings.BOOTSTRAP_SUPERADMIN_NAME or "Super Admin").strip(),
+                                phone=norm_sa,
+                                normalized_mobile=norm_sa,
+                                password_hash=None,
+                                role_id=sa_role.id,
+                                is_active=True,
+                                is_verified=True,
+                                mobile_verified=True,
+                                account_status="active",
+                            )
+                            db.add(sa_user)
+                            db.flush()
+                            db.add(UserProfile(user_id=sa_user.id))
             db.commit()
     except Exception as exc:
         print(f"[vercel-bootstrap] reference data warning: {exc}")
@@ -127,6 +181,11 @@ def _bootstrap_vercel_db() -> None:
 
 
 _bootstrap_vercel_db()
+
+
+@app.exception_handler(OtpEngineError)
+async def otp_engine_exception_handler(request: Request, exc: OtpEngineError):
+    return JSONResponse(status_code=exc.status_code, content=exc.to_payload())
 
 
 @app.exception_handler(Exception)
@@ -187,6 +246,7 @@ app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
 
 api_prefix = settings.API_V1_PREFIX
 for prefix in (api_prefix, "/api"):
+    app.include_router(otp.router, prefix=prefix)
     app.include_router(auth.router, prefix=prefix)
     app.include_router(locations.router, prefix=prefix)
     app.include_router(properties.router, prefix=prefix)
@@ -219,4 +279,5 @@ def health_check():
         "service": settings.APP_NAME,
         "environment": settings.APP_ENV,
         "database": db_status,
+        "sms": get_sms_provider_status(),
     }

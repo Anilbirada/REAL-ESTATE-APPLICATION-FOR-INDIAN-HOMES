@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 import uuid
@@ -44,7 +45,8 @@ from app.services.audit import log_audit, send_notification
 router = APIRouter(tags=["Properties"])
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
-RESIDENTIAL_CATEGORIES = {"apartment", "villa", "independent_house", "plot", "penthouse"}
+RESIDENTIAL_CATEGORIES = {"apartment", "villa", "independent_house", "plot", "penthouse", "pg_coliving", "flatmate"}
+MAX_PROPERTY_PHOTOS = 20
 
 BUILDING_AGE_TO_YEARS = {
     "New Building": 0,
@@ -91,7 +93,97 @@ def slugify(text: str) -> str:
     return f"{base}-{uuid.uuid4().hex[:6]}"
 
 
-def serialize_property(prop: Property, include_details: bool = False) -> dict:
+def _clean_tel_number(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = re.sub(r"[^0-9+]", "", raw.strip())
+    if not cleaned:
+        return None
+    if len(cleaned) == 10 and cleaned[0] in "6789":
+        return f"+91{cleaned}"
+    return cleaned
+
+
+def _parse_extra_specs(raw: Optional[str]) -> dict:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _is_agent_managed_listing(prop: Property) -> bool:
+    return bool(
+        prop.listing_contact_type == "agent"
+        or prop.posted_by_type == "agent"
+        or prop.agent_id is not None
+    )
+
+
+def _build_public_contact(prop: Property) -> dict:
+    """
+    Strictly enforce contact-routing rules:
+    - Agent-posted/managed listings MUST display the agent and route calls ONLY to the agent's verified mobile.
+    - NEVER fall back to owner's private mobile number for an agent listing.
+    - Direct-owner listings display the owner and route calls to the owner's contact number.
+    """
+    if _is_agent_managed_listing(prop):
+        agent = prop.agent
+        agent_user = agent.user if agent else None
+        agent_name = agent_user.full_name if agent_user else "Authorized Agent"
+        # CRITICAL: Never fall back to prop.owner_contact_phone or prop.owner_user.phone
+        agent_phone = (agent_user.phone or agent_user.normalized_mobile) if agent_user else None
+        tel_clean = _clean_tel_number(agent_phone)
+        agent_code = (agent.agent_code if agent and agent.agent_code else (f"IH-AGT-{agent.id:04d}" if agent else None))
+        return {
+            "type": "agent",
+            "display_label": f"Posted By: {agent_name}",
+            "role_subtitle": "Agent – Indian Homes Properties",
+            "name": agent_name,
+            "phone": agent_phone,
+            "tel_href": f"tel:{tel_clean}" if tel_clean else None,
+            "whatsapp_number": tel_clean.lstrip("+") if tel_clean else None,
+            "cta_label": "Call Agent",
+            "agent_id": agent.id if agent else prop.agent_id,
+            "agent_code": agent_code,
+            "agency_name": (agent.agency_name if agent and agent.agency_name else "Indian Homes Properties"),
+            "photo_url": agent.photo_url if agent else None,
+            "rating": agent.rating if agent else None,
+            "rera_license_no": agent.rera_license_no if agent else None,
+            "is_verified": bool(agent.is_verified) if agent else False,
+            "contact_available": bool(tel_clean),
+        }
+
+    # Direct owner / builder listing
+    contact_type = prop.listing_contact_type or prop.posted_by_type or "owner"
+    owner_user = prop.owner_user or prop.listing_contact_user
+    owner_name = prop.owner_contact_name or (owner_user.full_name if owner_user else "Property Owner")
+    owner_phone = prop.owner_contact_phone or (owner_user.phone if owner_user else None)
+    tel_clean = _clean_tel_number(owner_phone)
+    is_builder = contact_type == "builder"
+    return {
+        "type": "builder" if is_builder else "owner",
+        "display_label": f"Posted By: {owner_name}",
+        "role_subtitle": "Builder / Developer" if is_builder else "Property Owner – Direct Listing",
+        "name": owner_name,
+        "phone": owner_phone,
+        "tel_href": f"tel:{tel_clean}" if tel_clean else None,
+        "whatsapp_number": tel_clean.lstrip("+") if tel_clean else None,
+        "cta_label": "Call Builder" if is_builder else "Call Owner",
+        "agent_id": None,
+        "agent_code": None,
+        "agency_name": None,
+        "photo_url": None,
+        "rating": None,
+        "rera_license_no": prop.rera_number if is_builder else None,
+        "is_verified": bool(owner_user and owner_user.is_verified),
+        "contact_available": bool(tel_clean),
+    }
+
+
+def serialize_property(prop: Property, include_details: bool = False, include_private_owner: bool = False) -> dict:
     images = [
         {
             "id": img.id,
@@ -109,6 +201,10 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
             primary_image = img["image_url"]
             break
 
+    is_agent_listing = _is_agent_managed_listing(prop)
+    public_contact = _build_public_contact(prop)
+    extra_specs = _parse_extra_specs(prop.extra_specs)
+
     data = {
         "id": prop.id,
         "property_code": prop.property_code,
@@ -116,8 +212,11 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
         "title": prop.title,
         "listing_type": prop.listing_type,
         "category": prop.category,
+        "post_category": prop.post_category,
         "posted_by_type": prop.posted_by_type,
+        "listing_contact_type": "agent" if is_agent_listing else (prop.listing_contact_type or prop.posted_by_type or "owner"),
         "status": prop.status,
+        "rejection_reason": prop.rejection_reason,
         "is_featured": prop.is_featured,
         "is_luxury": prop.is_luxury,
         "is_affordable": prop.is_affordable,
@@ -129,6 +228,13 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
         "is_resale": prop.is_resale,
         "building_age": prop.building_age or _age_years_to_label(prop.property_age_years),
         "property_subtype": prop.property_subtype,
+        "project_name": prop.project_name,
+        "bachelors_allowed": prop.bachelors_allowed,
+        "meals_included": prop.meals_included,
+        "plot_length_ft": prop.plot_length_ft,
+        "plot_breadth_ft": prop.plot_breadth_ft,
+        "washrooms": prop.washrooms,
+        "extra_specs": extra_specs,
         "preferred_tenants": prop.preferred_tenants,
         "reports_count": prop.reports_count,
         "is_verified": prop.is_verified and not prop.is_demo,
@@ -150,6 +256,7 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
         "balconies": prop.balconies,
         "built_up_area_sqft": prop.built_up_area_sqft,
         "carpet_area_sqft": prop.carpet_area_sqft,
+        "plot_area_sqft": prop.plot_area_sqft,
         "furnishing_status": prop.furnishing_status,
         "parking_count": prop.parking_count,
         "possession_status": prop.possession_status,
@@ -160,16 +267,18 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
         "primary_image": primary_image,
         "images": images,
         "amenities": amenities,
+        "public_contact": public_contact,
         "created_at": prop.created_at,
     }
 
     if prop.agent and prop.agent.user:
         data["agent"] = {
             "id": prop.agent.id,
+            "agent_code": prop.agent.agent_code or f"IH-AGT-{prop.agent.id:04d}",
             "full_name": prop.agent.user.full_name,
             "phone": prop.agent.user.phone,
             "email": prop.agent.user.email,
-            "agency_name": prop.agent.agency_name,
+            "agency_name": prop.agent.agency_name or "Indian Homes Properties",
             "photo_url": prop.agent.photo_url,
             "rating": prop.agent.rating,
             "rera_license_no": prop.agent.rera_license_no,
@@ -178,7 +287,29 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
     else:
         data["agent"] = None
 
+    if include_private_owner:
+        data["created_by_user_id"] = prop.created_by_user_id
+        data["owner_user_id"] = prop.owner_user_id
+        data["agent_id"] = prop.agent_id
+        data["listing_contact_user_id"] = prop.listing_contact_user_id
+        data["internal_owner"] = {
+            "user_id": prop.owner_user_id,
+            "name": prop.owner_contact_name or (prop.owner_user.full_name if prop.owner_user else None),
+            "phone": prop.owner_contact_phone or (prop.owner_user.phone if prop.owner_user else None),
+            "email": prop.owner_contact_email or (prop.owner_user.email if prop.owner_user else None),
+        }
+
     if include_details:
+        # CRITICAL PRIVACY RULE: Never expose owner's private contact in public detail responses for agent-managed listings
+        public_owner_obj = None
+        if not is_agent_listing and (prop.owner_user or prop.owner_contact_name or prop.owner_contact_phone):
+            public_owner_obj = {
+                "id": prop.owner_user.id if prop.owner_user else None,
+                "full_name": prop.owner_contact_name or (prop.owner_user.full_name if prop.owner_user else "Property Owner"),
+                "phone": prop.owner_contact_phone or (prop.owner_user.phone if prop.owner_user else None),
+                "email": prop.owner_contact_email or (prop.owner_user.email if prop.owner_user else None),
+                "preferred_contact_method": prop.preferred_contact_method or "phone_whatsapp",
+            }
         data.update(
             {
                 "description": prop.description,
@@ -206,15 +337,7 @@ def serialize_property(prop: Property, include_details: bool = False) -> dict:
                 }
                 if prop.builder
                 else None,
-                "owner": {
-                    "id": prop.owner_user.id,
-                    "full_name": prop.owner_contact_name or prop.owner_user.full_name,
-                    "phone": prop.owner_contact_phone or prop.owner_user.phone,
-                    "email": prop.owner_contact_email or prop.owner_user.email,
-                    "preferred_contact_method": prop.preferred_contact_method or "phone_whatsapp",
-                }
-                if prop.owner_user
-                else None,
+                "owner": public_owner_obj,
             }
         )
     return data
@@ -644,15 +767,30 @@ def my_listings(current_user: User = Depends(get_current_user), db: Session = De
     if role not in STAFF_ROLES:
         agent = db.scalar(select(Agent).where(Agent.user_id == current_user.id))
         if agent:
-            stmt = stmt.where(or_(Property.owner_user_id == current_user.id, Property.agent_id == agent.id))
+            stmt = stmt.where(
+                or_(
+                    Property.created_by_user_id == current_user.id,
+                    Property.owner_user_id == current_user.id,
+                    Property.agent_id == agent.id,
+                )
+            )
         else:
-            stmt = stmt.where(Property.owner_user_id == current_user.id)
+            stmt = stmt.where(
+                or_(
+                    Property.created_by_user_id == current_user.id,
+                    Property.owner_user_id == current_user.id,
+                )
+            )
     props = db.scalars(stmt.order_by(Property.created_at.desc())).all()
-    return [serialize_property(p) for p in props]
+    return [serialize_property(p, include_private_owner=True) for p in props]
 
 
 @router.get("/properties/{id_or_slug}")
-def get_property_detail(id_or_slug: str, db: Session = Depends(get_db)):
+def get_property_detail(
+    id_or_slug: str,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
     if id_or_slug.isdigit():
         prop = db.scalar(select(Property).where(Property.id == int(id_or_slug), Property.deleted_at.is_(None)))
     else:
@@ -683,7 +821,8 @@ def get_property_detail(id_or_slug: str, db: Session = Depends(get_db)):
         .limit(10)
     ).all()
 
-    data = serialize_property(prop, include_details=True)
+    is_staff = bool(current_user and current_user.role and current_user.role.name in STAFF_ROLES)
+    data = serialize_property(prop, include_details=True, include_private_owner=is_staff)
     data["similar_properties"] = [serialize_property(s) for s in similar]
     data["reviews"] = [
         {
@@ -773,6 +912,14 @@ def create_property(
     if not reg:
         raise HTTPException(status_code=400, detail="A valid Bengaluru region is required")
 
+    # Validate Bengaluru PIN code if explicitly supplied
+    clean_pin = (payload.pincode or "").strip()
+    if clean_pin and not re.match(r"^(560|561|562)\d{3}$", clean_pin):
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid 6-digit Bengaluru PIN code (starting with 560, 561, or 562).",
+        )
+
     role_name = (current_user.role.name if (current_user and current_user.role) else "owner")
     # Prevent agents from falsely classifying listings as owner-direct zero brokerage
     if role_name == "agent" and (payload.is_zero_brokerage or payload.posted_by_type == "owner"):
@@ -781,11 +928,14 @@ def create_property(
             detail="Real Estate Agents cannot classify listings as owner-direct Zero Brokerage.",
         )
 
-    # Automated duplicate check (same owner + same title + same locality)
-    if current_user:
+    # Automated duplicate check (same submitter + same title + same locality)
+    if current_user and payload.title.strip():
         dup = db.scalar(
             select(Property.id).where(
-                Property.owner_user_id == current_user.id,
+                or_(
+                    Property.created_by_user_id == current_user.id,
+                    Property.owner_user_id == current_user.id,
+                ),
                 Property.location_id == loc.id,
                 func.lower(Property.title) == payload.title.strip().lower(),
                 Property.deleted_at.is_(None),
@@ -794,20 +944,88 @@ def create_property(
         if dup:
             raise HTTPException(status_code=409, detail="A listing with this exact title already exists in this locality.")
 
-    # Free Property Posting: Publish immediately with zero admin gate
+    # Free Property Posting: Publish immediately unless explicitly saved as draft
     initial_status = "published" if payload.status != "draft" else "draft"
-    zero_brok = payload.is_zero_brokerage or (role_name in {"owner", "buyer", "tenant"} and payload.posted_by_type in {"owner", "buyer", "tenant"})
 
-    agent_id = payload.agent_id
-    if not agent_id and current_user and role_name == "agent":
+    # Strict 4-role ownership, agent assignment, and public contact routing
+    created_by_user_id = current_user.id if current_user else None
+    owner_user_id: Optional[int] = current_user.id if current_user else None
+    agent_id: Optional[int] = None
+    listing_contact_user_id: Optional[int] = current_user.id if current_user else None
+    listing_contact_type = "owner"
+    effective_posted_by = payload.posted_by_type
+
+    if role_name == "agent" and current_user:
+        # Authorized agent posting: require active account + verified/valid mobile number
+        if not current_user.is_active or current_user.is_suspended:
+            raise HTTPException(status_code=403, detail="Your agent account is inactive or suspended.")
+        agent_phone = current_user.phone or current_user.normalized_mobile
+        if not _clean_tel_number(agent_phone):
+            raise HTTPException(
+                status_code=400,
+                detail="A valid verified agent mobile number is required before posting a property as an agent.",
+            )
         agent = db.scalar(select(Agent).where(Agent.user_id == current_user.id))
-        if agent:
-            agent_id = agent.id
+        if not agent:
+            agent = Agent(
+                user_id=current_user.id,
+                agency_name="Indian Homes Properties",
+                operating_cities="Bengaluru",
+                is_verified=bool(current_user.is_verified),
+            )
+            db.add(agent)
+            db.flush()
+        if not agent.agent_code:
+            agent.agent_code = f"IH-AGT-{agent.id:04d}"
+            db.flush()
+
+        agent_id = agent.id
+        effective_posted_by = "agent"
+        listing_contact_type = "agent"
+        listing_contact_user_id = current_user.id
+        # Separate owner from agent: do NOT assign the agent as owner_user_id
+        owner_user_id = None
+        zero_brok = False
+    elif role_name in STAFF_ROLES and payload.agent_id:
+        assigned_agent = db.get(Agent, payload.agent_id)
+        if not assigned_agent or not assigned_agent.user:
+            raise HTTPException(status_code=400, detail="Assigned agent not found.")
+        if not _clean_tel_number(assigned_agent.user.phone or assigned_agent.user.normalized_mobile):
+            raise HTTPException(status_code=400, detail="Assigned agent must have a valid mobile number.")
+        agent_id = assigned_agent.id
+        effective_posted_by = "agent"
+        listing_contact_type = "agent"
+        listing_contact_user_id = assigned_agent.user_id
+        zero_brok = False
+    else:
+        # Non-agents cannot spoof agent_id or post as an agent
+        if payload.posted_by_type == "agent" and role_name not in STAFF_ROLES:
+            effective_posted_by = "owner"
+        if role_name == "builder" or effective_posted_by == "builder":
+            listing_contact_type = "builder"
+        else:
+            listing_contact_type = "owner"
+        zero_brok = payload.is_zero_brokerage or (
+            role_name in {"owner", "buyer", "tenant"} and effective_posted_by in {"owner", "buyer", "tenant"}
+        )
 
     final_title = payload.title.strip() or f"{payload.bedrooms or ''} {'BHK ' if payload.bedrooms else ''}{payload.category.replace('_', ' ').title()} in {loc.locality}, Bengaluru".strip()
     final_desc = payload.description.strip() or f"Property available in {loc.locality}, {reg.name}, Bengaluru ({loc.pincode})."
     final_price = payload.price_inr if payload.price_inr > 0 else (35000 if payload.listing_type in {"rent", "pg", "flatmate"} else 9500000)
-    final_area = payload.built_up_area_sqft if payload.built_up_area_sqft > 0 else 1200
+    final_area = payload.built_up_area_sqft if payload.built_up_area_sqft > 0 else (payload.plot_area_sqft or 1200)
+
+    # For agent-posted listings, owner_contact_* stores internal owner details only
+    if listing_contact_type == "agent":
+        stored_owner_name = payload.owner_contact_name.strip() if payload.owner_contact_name else None
+        stored_owner_phone = payload.owner_contact_phone.strip() if payload.owner_contact_phone else None
+        stored_owner_email = payload.owner_contact_email.strip() if payload.owner_contact_email else None
+    else:
+        stored_owner_name = payload.owner_contact_name or (current_user.full_name if current_user else "Property Owner")
+        stored_owner_phone = payload.owner_contact_phone or (current_user.phone if current_user else None)
+        stored_owner_email = payload.owner_contact_email or (current_user.email if current_user else None)
+
+    is_new_proj = bool(payload.is_new_project or payload.post_category == "sale_new_projects")
+    extra_specs_json = json.dumps(payload.extra_specs) if payload.extra_specs else None
 
     prop = Property(
         property_code=f"IH-BLR-{uuid.uuid4().hex[:6].upper()}",
@@ -816,21 +1034,31 @@ def create_property(
         description=final_desc,
         listing_type=payload.listing_type,
         category=payload.category,
-        posted_by_type="agent" if role_name == "agent" else payload.posted_by_type,
+        post_category=payload.post_category,
+        posted_by_type=effective_posted_by,
+        listing_contact_type=listing_contact_type,
         status=initial_status,
         is_luxury=final_price >= 20000000 and payload.listing_type == "buy",
         is_affordable=final_price <= 9000000 and payload.listing_type == "buy",
-        is_recently_launched=payload.is_recently_launched,
+        is_new_project=is_new_proj,
+        is_recently_launched=payload.is_recently_launched or is_new_proj,
         is_zero_brokerage=zero_brok,
         is_free_listing=True,
         is_company_managed=bool(payload.is_company_managed) if role_name in STAFF_ROLES else False,
         is_resale=bool(payload.is_resale),
         is_verified=False,
         property_subtype=payload.property_subtype,
+        project_name=payload.project_name.strip() if payload.project_name else None,
+        bachelors_allowed=payload.bachelors_allowed,
+        meals_included=payload.meals_included,
+        plot_length_ft=payload.plot_length_ft,
+        plot_breadth_ft=payload.plot_breadth_ft,
+        washrooms=payload.washrooms,
+        extra_specs=extra_specs_json,
         preferred_tenants=payload.preferred_tenants,
-        owner_contact_name=payload.owner_contact_name or (current_user.full_name if current_user else "Property Owner"),
-        owner_contact_phone=payload.owner_contact_phone or (current_user.phone if current_user else None),
-        owner_contact_email=payload.owner_contact_email or (current_user.email if current_user else None),
+        owner_contact_name=stored_owner_name,
+        owner_contact_phone=stored_owner_phone,
+        owner_contact_email=stored_owner_email,
         preferred_contact_method=payload.preferred_contact_method or "phone_whatsapp",
         state_id=blr_city.state_id,
         city_id=blr_city.id,
@@ -841,7 +1069,7 @@ def create_property(
         region_name=reg.name,
         locality=loc.locality,
         address=payload.address or f"{loc.locality}, {reg.name}, Bengaluru, Karnataka {loc.pincode}",
-        pincode=payload.pincode or loc.pincode,
+        pincode=clean_pin or loc.pincode,
         latitude=payload.latitude if payload.latitude is not None else loc.latitude,
         longitude=payload.longitude if payload.longitude is not None else loc.longitude,
         price_inr=final_price,
@@ -853,7 +1081,7 @@ def create_property(
         bathrooms=payload.bathrooms,
         balconies=payload.balconies,
         built_up_area_sqft=final_area,
-        carpet_area_sqft=payload.carpet_area_sqft or round(final_area * 0.78, 1),
+        carpet_area_sqft=payload.carpet_area_sqft or (round(final_area * 0.78, 1) if payload.category != "plot" else None),
         plot_area_sqft=payload.plot_area_sqft,
         furnishing_status=payload.furnishing_status,
         parking_count=payload.parking_count,
@@ -864,21 +1092,23 @@ def create_property(
         property_age_years=BUILDING_AGE_TO_YEARS.get(payload.building_age, payload.property_age_years) if payload.building_age else payload.property_age_years,
         building_age=payload.building_age or _age_years_to_label(payload.property_age_years),
         possession_status=payload.possession_status,
-        rera_registered=payload.rera_registered,
-        rera_number=payload.rera_number,
+        rera_registered=payload.rera_registered or bool(payload.rera_number and payload.rera_number.strip()),
+        rera_number=payload.rera_number.strip() if payload.rera_number else None,
         nearby_schools=payload.nearby_schools,
         nearby_hospitals=payload.nearby_hospitals,
         nearby_shopping=payload.nearby_shopping,
         nearby_transport=payload.nearby_transport,
         video_url=payload.video_url,
-        owner_user_id=current_user.id if current_user else None,
+        created_by_user_id=created_by_user_id,
+        owner_user_id=owner_user_id,
         agent_id=agent_id,
+        listing_contact_user_id=listing_contact_user_id,
         builder_id=payload.builder_id,
     )
     db.add(prop)
     db.flush()
 
-    for idx, url in enumerate(payload.image_urls):
+    for idx, url in enumerate(payload.image_urls[:MAX_PROPERTY_PHOTOS]):
         db.add(PropertyImage(property_id=prop.id, image_url=url, is_primary=(idx == 0), sort_order=idx))
 
     for name in payload.amenity_names:
@@ -889,25 +1119,35 @@ def create_property(
             db.flush()
         db.add(PropertyAmenity(property_id=prop.id, amenity_id=am.id))
 
+    if current_user:
+        send_notification(
+            db,
+            user_id=current_user.id,
+            event_type="property_submitted",
+            title=f"Property Posted: {prop.title}",
+            message=f"Your property ({prop.property_code}) in {loc.locality}, Bengaluru has been saved with status '{prop.status}'.",
+            action_url=f"/property/{prop.slug}",
+        )
+
     log_audit(
         db,
         user_id=current_user.id if current_user else None,
         action="property.create",
         entity_type="property",
         entity_id=prop.id,
-        details=f"Created Bengaluru property {prop.property_code} in {loc.locality}, {reg.name} ({prop.status})",
+        details=f"Created Bengaluru property {prop.property_code} in {loc.locality}, {reg.name} ({prop.status}, contact={listing_contact_type})",
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
     db.refresh(prop)
-    return serialize_property(prop, include_details=True)
+    return serialize_property(prop, include_details=True, include_private_owner=bool(current_user))
 
 
 def _assert_can_manage_property(user: User, prop: Property, db: Session):
     role_name = user.role.name if user.role else ""
     if role_name in STAFF_ROLES:
         return
-    if prop.owner_user_id == user.id:
+    if prop.created_by_user_id == user.id or prop.owner_user_id == user.id:
         return
     agent = db.scalar(select(Agent).where(Agent.user_id == user.id))
     if agent and prop.agent_id == agent.id:
@@ -933,6 +1173,12 @@ def update_property(
         updates.pop("is_featured")
     if "is_company_managed" in updates and role_name not in STAFF_ROLES:
         updates.pop("is_company_managed")
+    if "agent_id" in updates and role_name not in STAFF_ROLES:
+        updates.pop("agent_id")
+    if "extra_specs" in updates:
+        raw_specs = updates.pop("extra_specs")
+        if raw_specs is not None:
+            prop.extra_specs = json.dumps(raw_specs)
     if "building_age" in updates and updates["building_age"]:
         if "property_age_years" not in updates and updates["building_age"] in BUILDING_AGE_TO_YEARS:
             updates["property_age_years"] = BUILDING_AGE_TO_YEARS[updates["building_age"]]
@@ -1036,6 +1282,9 @@ def moderate_property(
     elif payload.action == "reject":
         prop.status = "rejected"
         prop.rejection_reason = payload.reason or "Does not meet listing guidelines"
+    elif payload.action == "request_corrections":
+        prop.status = "pending_approval"
+        prop.rejection_reason = payload.reason or "Corrections requested by admin"
     elif payload.action in {"unpublish", "hide", "suspend"}:
         prop.status = "archived" if payload.action == "suspend" else "draft"
     elif payload.action == "toggle_zero_brokerage":
@@ -1080,10 +1329,14 @@ async def upload_property_image(
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
 
-    if prop.owner_user_id is not None:
+    if prop.owner_user_id is not None or prop.created_by_user_id is not None:
         if not current_user:
             raise HTTPException(status_code=401, detail="Authentication required to upload images to this property")
         _assert_can_manage_property(current_user, prop, db)
+
+    existing_count = db.scalar(select(func.count(PropertyImage.id)).where(PropertyImage.property_id == property_id)) or 0
+    if existing_count >= MAX_PROPERTY_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Maximum {MAX_PROPERTY_PHOTOS} photos allowed per property.")
 
     ext_by_mime = {
         "image/jpeg": ".jpg",
@@ -1108,10 +1361,14 @@ async def upload_property_image(
     if len(content) == 0:
         raise HTTPException(status_code=400, detail="Empty image file")
 
-    upload_dir = Path(settings.UPLOAD_DIR) / "properties"
-    upload_dir.mkdir(parents=True, exist_ok=True)
     filename = f"prop_{property_id}_{uuid.uuid4().hex[:10]}{ext}"
-    (upload_dir / filename).write_bytes(content)
+    try:
+        upload_dir = Path(settings.UPLOAD_DIR) / "properties"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        (upload_dir / filename).write_bytes(content)
+    except OSError:
+        # On read-only serverless filesystems (e.g. Vercel), image_data in PostgreSQL is the durable store
+        pass
 
     mime_by_ext = {
         ".jpg": "image/jpeg",
@@ -1123,7 +1380,6 @@ async def upload_property_image(
     resolved_mime = (file.content_type or "").lower() or mime_by_ext.get(ext, "image/jpeg")
     clean_caption = caption.strip() if caption and caption.strip() else None
 
-    existing_count = db.scalar(select(func.count(PropertyImage.id)).where(PropertyImage.property_id == property_id)) or 0
     img = PropertyImage(
         property_id=property_id,
         image_url=f"/uploads/properties/{filename}",
@@ -1316,6 +1572,8 @@ def owner_update_status(
     elif payload.action == "renew":
         prop.status = "published"
         prop.updated_at = datetime.now(timezone.utc)
+    elif payload.action == "archive":
+        prop.status = "archived"
 
     log_audit(db, user_id=current_user.id, action=f"property.{payload.action}", entity_type="property", entity_id=prop.id)
     db.commit()

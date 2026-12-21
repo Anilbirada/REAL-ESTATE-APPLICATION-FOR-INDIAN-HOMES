@@ -506,6 +506,7 @@ export default function PropertyManagementTab() {
                 <th className="p-3.5">Property</th>
                 <th className="p-3.5">Region &amp; Locality</th>
                 <th className="p-3.5">Price &amp; Type</th>
+                <th className="p-3.5">Posted By</th>
                 <th className="p-3.5">Status</th>
                 <th className="p-3.5">Views / Enq</th>
                 <th className="p-3.5 text-right">Actions</th>
@@ -538,6 +539,17 @@ export default function PropertyManagementTab() {
                   <td className="p-3.5">
                     <p className="font-bold text-blue-700">{p.price_display}</p>
                     <p className="text-[11px] capitalize text-slate-500">{p.listing_type} • {p.category?.replace("_", " ")}</p>
+                  </td>
+                  <td className="p-3.5">
+                    <p className="font-semibold text-slate-800">
+                      {p.public_contact?.name || (p.posted_by_type === "agent" ? "Agent" : "Owner")}
+                    </p>
+                    <p className="text-[10px] font-bold uppercase text-indigo-600">
+                      {p.public_contact?.type === "agent" ? "Agent Contact" : "Direct Owner"}
+                    </p>
+                    {p.public_contact?.type === "agent" && p.internal_owner?.name && (
+                      <p className="text-[10px] text-slate-500">Owner: {p.internal_owner.name}</p>
+                    )}
                   </td>
                   <td className="p-3.5">
                     <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-bold capitalize text-blue-700">

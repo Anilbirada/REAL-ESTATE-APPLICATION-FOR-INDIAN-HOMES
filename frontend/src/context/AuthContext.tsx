@@ -7,84 +7,72 @@ export interface AuthUser {
   id: number;
   email?: string | null;
   full_name: string;
-  phone?: string;
+  phone?: string | null;
   role: string;
   role_display: string;
   is_active: boolean;
   is_verified: boolean;
+  email_verified?: boolean;
+  mobile_verified?: boolean;
+  account_status?: string;
   is_suspended: boolean;
   is_demo?: boolean;
+  created_at?: string;
 }
 
-export interface LoginChallenge {
-  otp_required: boolean;
-  challenge_token?: string | null;
-  channel?: "sms" | "email" | null;
-  masked_email?: string | null;
-  masked_mobile?: string | null;
-  email_verified: boolean;
-  mobile_verified: boolean;
-  cooldown_seconds: number;
-  expires_in_seconds: number;
-  message: string;
-  access_token?: string | null;
-  refresh_token?: string | null;
-  user?: AuthUser | null;
+export interface OtpSendPayload {
+  purpose: "login" | "register" | "change_mobile";
+  mobile: string;
+  country_code?: string;
+  full_name?: string;
+  email?: string;
+  role?: string;
+  terms_accepted?: boolean;
+  terms_version?: string;
 }
 
-export interface RegisterChallenge {
-  otp_required?: boolean;
-  account_activated?: boolean;
-  registration_token?: string | null;
-  masked_email?: string | null;
+export interface OtpSendResponse {
+  request_id: string;
+  purpose: "login" | "register" | "change_mobile";
   masked_mobile: string;
-  email_verified: boolean;
-  mobile_verified: boolean;
-  cooldown_seconds: number;
   expires_in_seconds: number;
+  resend_available_in_seconds: number;
   message: string;
 }
 
-export interface OtpOnlySendResponse {
-  sent: boolean;
-  masked_mobile: string;
-  is_existing_user: boolean;
-  cooldown_seconds: number;
-  expires_in_seconds: number;
+export interface OtpVerifyResponse {
+  authenticated: boolean;
+  purpose: "login" | "register" | "change_mobile";
+  is_new_user?: boolean;
+  user: AuthUser;
+  redirect_to?: string;
   message: string;
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  authMode: "otp" | "password";
   wishlistIds: number[];
   compareIds: number[];
   unreadNotifications: number;
-  sendOtpOnly: (phone: string, countryCode?: string) => Promise<OtpOnlySendResponse>;
-  verifyOtpOnly: (payload: {
-    phone: string;
-    country_code?: string;
-    otp_code: string;
-    full_name?: string;
-    role?: string;
-    terms_accepted?: boolean;
-    terms_version?: string;
-  }) => Promise<AuthUser>;
-  login: (identifier: string, password: string, countryCode?: string) => Promise<LoginChallenge>;
-  verifyLoginOtp: (challengeToken: string, otpCode: string, channel: "sms" | "email") => Promise<AuthUser>;
-  resendLoginOtp: (challengeToken: string, channel: "sms" | "email") => Promise<{ cooldown_seconds: number; message: string }>;
-  register: (payload: {
-    email?: string;
+  sendOtp: (payload: OtpSendPayload) => Promise<OtpSendResponse>;
+  resendOtp: (requestId: string) => Promise<OtpSendResponse>;
+  verifyOtp: (requestId: string, otp: string) => Promise<OtpVerifyResponse>;
+  loginWithPassword: (mobile: string, password: string, countryCode?: string) => Promise<AuthUser>;
+  registerWithPassword: (payload: {
     full_name: string;
-    phone: string;
+    mobile: string;
     country_code?: string;
+    email?: string;
     password: string;
     confirm_password?: string;
-    role: string;
-    terms_accepted?: boolean;
+    role?: string;
+    terms_accepted: boolean;
     terms_version?: string;
-  }) => Promise<RegisterChallenge>;
+  }) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   refreshUserData: () => Promise<void>;
   toggleWishlist: (propertyId: number) => Promise<boolean>;
   toggleCompare: (propertyId: number) => Promise<boolean>;
@@ -95,212 +83,176 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authMode, setAuthMode] = useState<"otp" | "password">("otp");
   const [wishlistIds, setWishlistIds] = useState<number[]>([]);
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
+  const loadAccountExtras = useCallback(async () => {
+    const [wl, cmp, notifs] = await Promise.allSettled([
+      apiFetch("/wishlist", { auth: true }),
+      apiFetch("/compare", { auth: true }),
+      apiFetch("/notifications", { auth: true }),
+    ]);
+    if (wl.status === "fulfilled" && Array.isArray(wl.value)) {
+      setWishlistIds(wl.value.map((p: any) => p.id));
+    }
+    if (cmp.status === "fulfilled" && Array.isArray(cmp.value)) {
+      setCompareIds(cmp.value.map((p: any) => p.id));
+    }
+    if (notifs.status === "fulfilled" && notifs.value) {
+      setUnreadNotifications(notifs.value.unread_count || 0);
+    }
+    const pendingWl = typeof window !== "undefined" ? sessionStorage.getItem("ih_pending_wishlist_id") : null;
+    if (pendingWl) {
+      sessionStorage.removeItem("ih_pending_wishlist_id");
+      const propId = Number(pendingWl);
+      if (propId > 0) {
+        try {
+          const res = await apiFetch(`/wishlist/${propId}`, { method: "POST", auth: true });
+          if (res?.wishlisted) {
+            setWishlistIds((prev) => Array.from(new Set([...prev, propId])));
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, []);
+
   const refreshUserData = useCallback(async () => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("ih_access_token") : null;
-    if (!token) {
+    try {
+      const me = await apiFetch("/auth/me", { auth: true });
+      setUser(me.user);
+      await loadAccountExtras();
+    } catch {
       setUser(null);
       setWishlistIds([]);
       setCompareIds([]);
       setUnreadNotifications(0);
-      setLoading(false);
-      return;
-    }
-    try {
-      const me = await apiFetch("/auth/me", { auth: true });
-      setUser(me.user);
-      const [wl, cmp, notifs] = await Promise.allSettled([
-        apiFetch("/wishlist", { auth: true }),
-        apiFetch("/compare", { auth: true }),
-        apiFetch("/notifications", { auth: true }),
-      ]);
-      if (wl.status === "fulfilled" && Array.isArray(wl.value)) {
-        setWishlistIds(wl.value.map((p: any) => p.id));
-      }
-      if (cmp.status === "fulfilled" && Array.isArray(cmp.value)) {
-        setCompareIds(cmp.value.map((p: any) => p.id));
-      }
-      if (notifs.status === "fulfilled" && notifs.value) {
-        setUnreadNotifications(notifs.value.unread_count || 0);
-      }
-      // Complete any pending wishlist action initiated before login
-      const pendingWl = typeof window !== "undefined" ? sessionStorage.getItem("ih_pending_wishlist_id") : null;
-      if (pendingWl) {
-        sessionStorage.removeItem("ih_pending_wishlist_id");
-        const propId = Number(pendingWl);
-        if (propId > 0) {
-          try {
-            const res = await apiFetch(`/wishlist/${propId}`, { method: "POST", auth: true });
-            if (res?.wishlisted) {
-              setWishlistIds((prev) => Array.from(new Set([...prev, propId])));
-            }
-          } catch {
-            // ignore
-          }
-        }
-      }
-    } catch {
-      // Attempt silent refresh before clearing session
-      const refreshTok = typeof window !== "undefined" ? localStorage.getItem("ih_refresh_token") : null;
-      if (refreshTok) {
-        try {
-          const refreshed = await apiFetch("/auth/refresh", {
-            method: "POST",
-            body: JSON.stringify({ refresh_token: refreshTok }),
-          });
-          localStorage.setItem("ih_access_token", refreshed.access_token);
-          localStorage.setItem("ih_refresh_token", refreshed.refresh_token);
-          setUser(refreshed.user);
-          const wl = await apiFetch("/wishlist", { auth: true }).catch(() => []);
-          if (Array.isArray(wl)) setWishlistIds(wl.map((p: any) => p.id));
-          return;
-        } catch {
-          // refresh failed; fall through to clear tokens
-        }
-      }
-      localStorage.removeItem("ih_access_token");
-      localStorage.removeItem("ih_refresh_token");
-      setUser(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadAccountExtras]);
 
   useEffect(() => {
+    apiFetch<{ auth_mode: "otp" | "password" }>("/auth/mode")
+      .then((res) => {
+        if (res?.auth_mode === "password" || res?.auth_mode === "otp") {
+          setAuthMode(res.auth_mode);
+        }
+      })
+      .catch(() => {
+        // default to otp
+      });
     refreshUserData();
   }, [refreshUserData]);
 
-  const sendOtpOnly = async (phone: string, countryCode = "+91"): Promise<OtpOnlySendResponse> => {
-    return apiFetch("/auth/otp-login/send", {
+  const sendOtp = async (payload: OtpSendPayload): Promise<OtpSendResponse> => {
+    return apiFetch<OtpSendResponse>("/otp/send", {
       method: "POST",
       body: JSON.stringify({
-        phone: phone.trim(),
-        country_code: countryCode,
-      }),
-    });
-  };
-
-  const verifyOtpOnly = async (payload: {
-    phone: string;
-    country_code?: string;
-    otp_code: string;
-    full_name?: string;
-    role?: string;
-    terms_accepted?: boolean;
-    terms_version?: string;
-  }): Promise<AuthUser> => {
-    const data = await apiFetch("/auth/otp-login/verify", {
-      method: "POST",
-      body: JSON.stringify({
-        phone: payload.phone.trim(),
+        purpose: payload.purpose,
+        mobile: payload.mobile.trim(),
         country_code: payload.country_code || "+91",
-        otp_code: payload.otp_code.trim(),
         full_name: payload.full_name?.trim() || undefined,
+        email: payload.email?.trim() ? payload.email.trim().toLowerCase() : undefined,
         role: payload.role || "buyer",
         terms_accepted: payload.terms_accepted ?? false,
         terms_version: payload.terms_version || "2026.1",
       }),
     });
-    localStorage.setItem("ih_access_token", data.access_token);
-    localStorage.setItem("ih_refresh_token", data.refresh_token);
-    setUser(data.user);
-    await refreshUserData();
-    return data.user;
   };
 
-  const login = async (identifier: string, password: string, countryCode = "+91"): Promise<LoginChallenge> => {
-    const clean = identifier.trim();
-    const payload: Record<string, string> = { password };
-    if (clean.includes("@")) {
-      payload.email = clean.toLowerCase();
-    } else {
-      payload.phone = clean;
-      payload.country_code = countryCode;
-    }
-    const data: LoginChallenge = await apiFetch("/auth/login", {
+  const resendOtp = async (requestId: string): Promise<OtpSendResponse> => {
+    return apiFetch<OtpSendResponse>("/otp/resend", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ request_id: requestId }),
     });
-    if (!data.otp_required && data.access_token && data.refresh_token && data.user) {
-      localStorage.setItem("ih_access_token", data.access_token);
-      localStorage.setItem("ih_refresh_token", data.refresh_token);
+  };
+
+  const verifyOtp = async (requestId: string, otp: string): Promise<OtpVerifyResponse> => {
+    const data = await apiFetch<OtpVerifyResponse>("/otp/verify", {
+      method: "POST",
+      body: JSON.stringify({
+        request_id: requestId,
+        otp: otp.trim(),
+      }),
+    });
+    if (data.user) {
       setUser(data.user);
-      await refreshUserData();
+      await loadAccountExtras();
     }
     return data;
   };
 
-  const verifyLoginOtp = async (
-    challengeToken: string,
-    otpCode: string,
-    channel: "sms" | "email"
-  ): Promise<AuthUser> => {
-    const data = await apiFetch("/auth/login/verify-otp", {
+  const loginWithPassword = async (mobile: string, password: string, countryCode = "+91"): Promise<AuthUser> => {
+    const data = await apiFetch<{ user: AuthUser }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({
-        challenge_token: challengeToken,
-        otp_code: otpCode.trim(),
-        channel,
+        mobile: mobile.trim(),
+        country_code: countryCode,
+        password,
       }),
     });
-    localStorage.setItem("ih_access_token", data.access_token);
-    localStorage.setItem("ih_refresh_token", data.refresh_token);
-    setUser(data.user);
-    await refreshUserData();
+    if (data.user) {
+      setUser(data.user);
+      await loadAccountExtras();
+    }
     return data.user;
   };
 
-  const resendLoginOtp = async (challengeToken: string, channel: "sms" | "email") => {
-    return apiFetch("/auth/login/resend-otp", {
-      method: "POST",
-      body: JSON.stringify({
-        challenge_token: challengeToken,
-        channel,
-      }),
-    });
-  };
-
-  const register = async (payload: {
-    email?: string;
+  const registerWithPassword = async (payload: {
     full_name: string;
-    phone: string;
+    mobile: string;
     country_code?: string;
+    email?: string;
     password: string;
     confirm_password?: string;
-    role: string;
-    terms_accepted?: boolean;
+    role?: string;
+    terms_accepted: boolean;
     terms_version?: string;
-  }): Promise<RegisterChallenge> => {
-    return apiFetch("/auth/register", {
+  }): Promise<AuthUser> => {
+    const data = await apiFetch<{ user: AuthUser }>("/auth/register", {
       method: "POST",
       body: JSON.stringify({
-        ...payload,
-        email: payload.email ? payload.email.trim().toLowerCase() : undefined,
         full_name: payload.full_name.trim(),
-        phone: payload.phone.trim(),
+        mobile: payload.mobile.trim(),
         country_code: payload.country_code || "+91",
-        terms_accepted: payload.terms_accepted ?? true,
+        email: payload.email?.trim() ? payload.email.trim().toLowerCase() : undefined,
+        password: payload.password,
+        confirm_password: payload.confirm_password,
+        role: payload.role || "buyer",
+        terms_accepted: payload.terms_accepted,
         terms_version: payload.terms_version || "2026.1",
       }),
     });
+    if (data.user) {
+      setUser(data.user);
+      await loadAccountExtras();
+    }
+    return data.user;
   };
 
   const logout = async () => {
     try {
-      const refresh_token = localStorage.getItem("ih_refresh_token");
-      await apiFetch("/auth/logout", {
-        method: "POST",
-        auth: true,
-        body: JSON.stringify({ refresh_token: refresh_token || "" }),
-      });
+      await apiFetch("/auth/logout", { method: "POST", body: JSON.stringify({}) });
     } catch {
       // ignore
     } finally {
-      localStorage.removeItem("ih_access_token");
-      localStorage.removeItem("ih_refresh_token");
+      setUser(null);
+      setWishlistIds([]);
+      setCompareIds([]);
+      setUnreadNotifications(0);
+    }
+  };
+
+  const logoutAll = async () => {
+    try {
+      await apiFetch("/auth/logout-all", { method: "POST", auth: true, body: JSON.stringify({}) });
+    } catch {
+      // ignore
+    } finally {
       setUser(null);
       setWishlistIds([]);
       setCompareIds([]);
@@ -329,16 +281,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         loading,
+        authMode,
         wishlistIds,
         compareIds,
         unreadNotifications,
-        sendOtpOnly,
-        verifyOtpOnly,
-        login,
-        verifyLoginOtp,
-        resendLoginOtp,
-        register,
+        sendOtp,
+        resendOtp,
+        verifyOtp,
+        loginWithPassword,
+        registerWithPassword,
         logout,
+        logoutAll,
         refreshUserData,
         toggleWishlist,
         toggleCompare,

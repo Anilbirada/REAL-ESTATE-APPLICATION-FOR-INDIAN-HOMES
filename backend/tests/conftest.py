@@ -1,6 +1,5 @@
 import os
 import tempfile
-from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
@@ -11,12 +10,16 @@ tempfile.tempdir = _local_tmp
 
 _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False, dir=_local_tmp)
 _tmp_db.close()
+os.environ["APP_ENV"] = "test"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="ih_uploads_", dir=_local_tmp)
-os.environ["REQUIRE_SMS_OTP"] = "true"
+os.environ["SMS_PROVIDER"] = "mock"
+os.environ["OTP_HASH_SECRET"] = "test-only-rsr-otp-hash-secret-minimum-32-bytes-0001"
+os.environ["SMS_WEBHOOK_SECRET"] = "test-webhook-secret"
 
 from app.main import app  # noqa: E402
 from app.db.seed import seed_database  # noqa: E402
+from app.sms.providers.mock import MockSmsProvider  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -32,116 +35,106 @@ def seeded_db():
 @pytest.fixture(scope="module")
 def client():
     from app.core.deps import _rate_buckets
-    from app.api.v1.auth import _login_failures
     _rate_buckets.clear()
-    _login_failures.clear()
+    MockSmsProvider.reset()
     with TestClient(app) as c:
         yield c
+
+
+def _clear_otp_cooldown_for(norm_mobile: str) -> None:
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import select
+    from app.db.session import SessionLocal
+    from app.models.auth_otp import OtpChallenge
+
+    with SessionLocal() as db:
+        for row in db.scalars(
+            select(OtpChallenge).where(OtpChallenge.normalized_mobile == norm_mobile)
+        ).all():
+            row.last_sent_at = datetime.now(timezone.utc) - timedelta(seconds=120)
+            row.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        db.commit()
 
 
 def register_verified_user(
     client: TestClient,
     *,
-    email: str,
+    email: str | None = None,
     full_name: str,
     phone: str,
-    password: str = "Password@2026",
+    password: str = "",  # ignored in OTP-only mode; kept for backwards-compatible helper signature
     role: str = "buyer",
     country_code: str = "+91",
 ) -> dict:
-    email_otps: list[str] = []
-    sms_otps: list[str] = []
-    with (
-        patch("app.api.v1.auth.is_email_provider_configured", return_value=True),
-        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
-        patch("app.api.v1.auth.send_email_otp", side_effect=lambda t, c, purpose="": (email_otps.append(c) or True, "smtp")),
-        patch("app.api.v1.auth.send_sms_otp", side_effect=lambda t, c, purpose="": (sms_otps.append(c) or True, "sms_gateway")),
-    ):
-        init = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": email,
-                "full_name": full_name,
-                "phone": phone,
-                "country_code": country_code,
-                "password": password,
-                "confirm_password": password,
-                "role": role,
-                "terms_accepted": True,
-            },
-        )
-        assert init.status_code == 201, init.text
-        reg_token = init.json()["registration_token"]
-        v1 = client.post(
-            "/api/v1/auth/register/verify-email",
-            json={"registration_token": reg_token, "otp_code": email_otps[-1]},
-        )
-        assert v1.status_code == 200, v1.text
-        v2 = client.post(
-            "/api/v1/auth/register/verify-mobile",
-            json={"registration_token": reg_token, "otp_code": sms_otps[-1]},
-        )
-        assert v2.status_code == 200, v2.text
-        assert v2.json()["account_activated"] is True
-        return v2.json()
+    from app.core.security import normalize_phone
+
+    norm = normalize_phone(phone, country_code)
+    assert norm
+    _clear_otp_cooldown_for(norm)
+
+    payload = {
+        "purpose": "register",
+        "mobile": phone,
+        "country_code": country_code,
+        "full_name": full_name,
+        "role": role,
+        "terms_accepted": True,
+    }
+    if email:
+        payload["email"] = email
+
+    send_res = client.post("/api/v1/otp/send", json=payload)
+    assert send_res.status_code == 200, send_res.text
+    req_id = send_res.json()["request_id"]
+    otp = MockSmsProvider.last_otp_for(norm)
+    assert otp and len(otp) == 6
+
+    ver_res = client.post("/api/v1/otp/verify", json={"request_id": req_id, "otp": otp})
+    assert ver_res.status_code == 200, ver_res.text
+    return ver_res.json()
 
 
 def login_with_otp(
     client: TestClient,
     *,
     identifier: str,
-    password: str,
+    password: str = "",  # ignored in OTP-only mode
     country_code: str = "+91",
     clear_cooldown: bool = True,
 ) -> dict:
-    if clear_cooldown:
-        from datetime import datetime, timedelta, timezone
-        from sqlalchemy import select
-        from app.db.session import SessionLocal
-        from app.models.marketplace import RecoveryOTP
-
-        with SessionLocal() as db:
-            for row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
-                row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
-            db.commit()
-
-    captured: list[str] = []
-    with (
-        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
-        patch("app.api.v1.auth.is_email_provider_configured", return_value=True),
-        patch("app.api.v1.auth.send_sms_otp", side_effect=lambda t, c, purpose="": (captured.append(c) or True, "sms_gateway")),
-        patch("app.api.v1.auth.send_email_otp", side_effect=lambda t, c, purpose="": (captured.append(c) or True, "smtp")),
-    ):
-        payload: dict = {"password": password, "country_code": country_code}
-        if "@" in identifier:
-            payload["email"] = identifier
-        else:
-            payload["phone"] = identifier
-        res = client.post("/api/v1/auth/login", json=payload)
-        assert res.status_code == 200, res.text
-        data = res.json()
-        ver = client.post(
-            "/api/v1/auth/login/verify-otp",
-            json={
-                "challenge_token": data["challenge_token"],
-                "otp_code": captured[-1],
-                "channel": data["channel"],
-            },
-        )
-        assert ver.status_code == 200, ver.text
-        return ver.json()
-
-
-def login_as(client: TestClient, email: str, password: str = "IndianHomes@2026") -> dict:
-    from datetime import datetime, timedelta, timezone
-    from sqlalchemy import select
+    from sqlalchemy import select, func
     from app.db.session import SessionLocal
-    from app.models.marketplace import RecoveryOTP
+    from app.models.users import User
+    from app.core.security import normalize_phone
 
-    with SessionLocal() as db:
-        for row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
-            row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
-        db.commit()
+    mobile = identifier
+    if "@" in identifier:
+        with SessionLocal() as db:
+            u = db.scalar(select(User).where(func.lower(User.email) == identifier.strip().lower()))
+            assert u and (u.normalized_mobile or u.phone), f"Seeded user {identifier} has no mobile"
+            mobile = u.normalized_mobile or u.phone
 
-    data = login_with_otp(client, identifier=email, password=password)
+    norm = normalize_phone(mobile, country_code)
+    assert norm
+    if clear_cooldown:
+        _clear_otp_cooldown_for(norm)
+
+    send_res = client.post(
+        "/api/v1/otp/send",
+        json={"purpose": "login", "mobile": mobile, "country_code": country_code},
+    )
+    assert send_res.status_code == 200, send_res.text
+    req_id = send_res.json()["request_id"]
+    otp = MockSmsProvider.last_otp_for(norm)
+    assert otp and len(otp) == 6
+
+    ver_res = client.post("/api/v1/otp/verify", json={"request_id": req_id, "otp": otp})
+    assert ver_res.status_code == 200, ver_res.text
+    return ver_res.json()
+
+
+def login_as(client: TestClient, email_or_mobile: str, password: str = "") -> dict:
+    data = login_with_otp(client, identifier=email_or_mobile)
+    # Clear cookies on the shared TestClient so Bearer-header tests can switch users/guests cleanly
+    client.cookies.clear()
     return {"Authorization": f"Bearer {data['access_token']}"}

@@ -136,8 +136,61 @@ class MobilePasswordResetConfirm(BaseModel):
     confirm_password: str = Field(min_length=8, max_length=128)
 
 
+class OtpSendRequest(BaseModel):
+    purpose: str = Field(default="login", pattern="^(login|register|change_mobile)$")
+    mobile: str = Field(min_length=1, max_length=25)
+    country_code: str = Field(default="+91", max_length=8)
+    full_name: Optional[str] = Field(default=None, max_length=150)
+    email: Optional[EmailStr] = None
+    role: str = Field(default="buyer", max_length=30)
+    terms_accepted: bool = False
+    terms_version: str = Field(default="2026.1", max_length=30)
+
+
+class OtpSendResponse(BaseModel):
+    request_id: str
+    purpose: str
+    masked_mobile: str
+    expires_in_seconds: int
+    resend_available_in_seconds: int
+    message: str
+
+
+class OtpResendRequest(BaseModel):
+    request_id: str = Field(min_length=8, max_length=64)
+
+
+class OtpVerifyRequest(BaseModel):
+    request_id: str = Field(min_length=8, max_length=64)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class AdminMobileRecoveryRequest(BaseModel):
+    mobile: str = Field(min_length=1, max_length=25)
+    country_code: str = Field(default="+91", max_length=8)
+    reason: str = Field(min_length=10, max_length=500)
+
+
+class PasswordRegisterRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=150)
+    mobile: str = Field(min_length=1, max_length=25)
+    country_code: str = Field(default="+91", max_length=8)
+    email: Optional[EmailStr] = None
+    password: str = Field(min_length=8, max_length=128)
+    confirm_password: Optional[str] = Field(default=None, max_length=128)
+    role: str = Field(default="buyer", max_length=30)
+    terms_accepted: bool = False
+    terms_version: str = Field(default="2026.1", max_length=30)
+
+
+class PasswordLoginRequest(BaseModel):
+    mobile: str = Field(min_length=1, max_length=25)
+    country_code: str = Field(default="+91", max_length=8)
+    password: str = Field(min_length=1, max_length=128)
+
+
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: Optional[str] = None
 
 
 class PasswordResetRequest(BaseModel):
@@ -151,6 +204,7 @@ class PasswordResetConfirm(BaseModel):
 
 class ProfileUpdate(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    email: Optional[EmailStr] = None
     phone: Optional[str] = Field(default=None, max_length=20)
     bio: Optional[str] = None
     address: Optional[str] = None
@@ -197,10 +251,19 @@ class PropertyCreate(BaseModel):
     category: str = Field(default="apartment", pattern="^(apartment|villa|independent_house|plot|commercial|penthouse|pg_coliving|flatmate)$")
     posted_by_type: str = Field(default="owner", pattern="^(owner|agent|builder|tenant|buyer)$")
     is_zero_brokerage: bool = False
+    is_new_project: bool = False
     is_recently_launched: bool = False
     is_company_managed: bool = False
     is_resale: bool = False
     property_subtype: Optional[str] = None
+    post_category: Optional[str] = Field(default=None, max_length=60)
+    project_name: Optional[str] = Field(default=None, max_length=150)
+    bachelors_allowed: Optional[bool] = None
+    meals_included: Optional[bool] = None
+    plot_length_ft: Optional[float] = Field(default=None, gt=0)
+    plot_breadth_ft: Optional[float] = Field(default=None, gt=0)
+    washrooms: Optional[int] = Field(default=None, ge=0, le=50)
+    extra_specs: Optional[dict] = None
     preferred_tenants: Optional[str] = None
     owner_contact_name: Optional[str] = None
     owner_contact_phone: Optional[str] = None
@@ -233,7 +296,7 @@ class PropertyCreate(BaseModel):
     total_floors: Optional[int] = None
     property_age_years: int = Field(default=0, ge=0, le=100)
     building_age: Optional[str] = Field(default=None, max_length=40)
-    possession_status: str = Field(default="ready_to_move", pattern="^(ready_to_move|under_construction)$")
+    possession_status: str = Field(default="ready_to_move", pattern="^(ready_to_move|under_construction|new_launch)$")
     rera_registered: bool = False
     rera_number: Optional[str] = None
     nearby_schools: Optional[str] = None
@@ -252,7 +315,19 @@ class PropertyUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=3, max_length=255)
     description: Optional[str] = Field(default=None, min_length=5)
     listing_type: Optional[str] = Field(default=None, pattern="^(buy|rent|pg|flatmate)$")
-    category: Optional[str] = Field(default=None, pattern="^(apartment|villa|independent_house|plot|commercial|pg|flatmate)$")
+    category: Optional[str] = Field(default=None, pattern="^(apartment|villa|independent_house|plot|commercial|penthouse|pg_coliving|pg|flatmate)$")
+    post_category: Optional[str] = Field(default=None, max_length=60)
+    property_subtype: Optional[str] = None
+    project_name: Optional[str] = Field(default=None, max_length=150)
+    bachelors_allowed: Optional[bool] = None
+    meals_included: Optional[bool] = None
+    plot_length_ft: Optional[float] = Field(default=None, gt=0)
+    plot_breadth_ft: Optional[float] = Field(default=None, gt=0)
+    plot_area_sqft: Optional[float] = Field(default=None, gt=0)
+    washrooms: Optional[int] = Field(default=None, ge=0, le=50)
+    maintenance_monthly_inr: Optional[float] = Field(default=None, ge=0)
+    facing: Optional[str] = None
+    extra_specs: Optional[dict] = None
     price_inr: Optional[float] = Field(default=None, gt=0)
     status: Optional[str] = None
     bedrooms: Optional[int] = Field(default=None, ge=0, le=20)
@@ -286,7 +361,7 @@ class PropertyUpdate(BaseModel):
 
 
 class PropertyModeration(BaseModel):
-    action: str = Field(pattern="^(approve|reject|verify|publish|unpublish|hide|suspend|toggle_zero_brokerage|toggle_recently_launched|toggle_company_managed|toggle_resale)$")
+    action: str = Field(pattern="^(approve|reject|request_corrections|verify|publish|unpublish|hide|suspend|toggle_zero_brokerage|toggle_recently_launched|toggle_company_managed|toggle_resale)$")
     reason: Optional[str] = None
 
 
@@ -300,7 +375,20 @@ class PropertyReportCreate(BaseModel):
 
 
 class OwnerPropertyStatusUpdate(BaseModel):
-    action: str = Field(pattern="^(mark_sold|mark_rented|renew)$")
+    action: str = Field(pattern="^(mark_sold|mark_rented|renew|archive)$")
+
+
+class AdminAssignAgentRequest(BaseModel):
+    agent_id: Optional[int] = None
+    reason: Optional[str] = None
+
+
+class AdminCreateAgentRequest(BaseModel):
+    user_id: int
+    agency_name: Optional[str] = Field(default="Indian Homes Properties", max_length=200)
+    rera_license_no: Optional[str] = Field(default=None, max_length=100)
+    experience_years: int = Field(default=1, ge=0, le=60)
+    is_verified: bool = True
 
 
 class ReviewCreate(BaseModel):

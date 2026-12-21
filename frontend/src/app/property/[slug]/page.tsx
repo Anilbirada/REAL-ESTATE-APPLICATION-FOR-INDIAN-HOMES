@@ -113,10 +113,15 @@ export default function PropertyDetailPage() {
     }
   };
 
-  const rawContactPhone = prop.agent?.phone || prop.owner_contact_phone || "";
-  const contactPhone = rawContactPhone ? rawContactPhone.replace(/[^0-9+]/g, "") : "";
-  const whatsappUrl = contactPhone
-    ? `https://wa.me/${contactPhone.replace("+", "")}?text=${encodeURIComponent(
+  // CRITICAL CONTACT-ROUTING RULE: Always use server-computed public_contact.
+  // For agent-posted properties, NEVER fall back to owner's private number.
+  const publicContact = prop.public_contact || null;
+  const isAgentListing = publicContact?.type === "agent" || prop.posted_by_type === "agent";
+  const contactTelHref = publicContact?.tel_href || "";
+  const contactPhoneDisplay = publicContact?.phone || "";
+  const contactCtaLabel = publicContact?.cta_label || (isAgentListing ? "Call Agent" : "Call Owner");
+  const whatsappUrl = publicContact?.whatsapp_number
+    ? `https://wa.me/${publicContact.whatsapp_number}?text=${encodeURIComponent(
         `Hello, I am interested in ${prop.title} (${prop.property_code}) listed on INDIAN HOMES.`
       )}`
     : "";
@@ -311,15 +316,26 @@ export default function PropertyDetailPage() {
               <h2 className="text-xl font-bold text-slate-900">Property Specifications</h2>
               <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[
-                  { icon: BedDouble, label: "Bedrooms", value: prop.bedrooms ? `${prop.bedrooms} BHK` : "N/A" },
-                  { icon: Bath, label: "Bathrooms", value: prop.bathrooms || "N/A" },
-                  { icon: Maximize2, label: "Built-up Area", value: `${prop.built_up_area_sqft} sq.ft` },
-                  { icon: Maximize2, label: "Carpet Area", value: prop.carpet_area_sqft ? `${prop.carpet_area_sqft} sq.ft` : "—" },
+                  ...(prop.bedrooms > 0 ? [{ icon: BedDouble, label: "Bedrooms", value: `${prop.bedrooms} BHK` }] : []),
+                  ...(prop.bathrooms > 0 ? [{ icon: Bath, label: "Bathrooms", value: String(prop.bathrooms) }] : []),
+                  ...(prop.plot_area_sqft
+                    ? [{ icon: Maximize2, label: "Plot Area", value: `${prop.plot_area_sqft} sq.ft` }]
+                    : [{ icon: Maximize2, label: "Super Built-up", value: `${prop.built_up_area_sqft} sq.ft` }]),
+                  ...(prop.carpet_area_sqft ? [{ icon: Maximize2, label: "Carpet Area", value: `${prop.carpet_area_sqft} sq.ft` }] : []),
+                  ...(prop.plot_length_ft && prop.plot_breadth_ft
+                    ? [{ icon: Maximize2, label: "Dimensions", value: `${prop.plot_length_ft} × ${prop.plot_breadth_ft} ft` }]
+                    : []),
+                  ...(prop.washrooms != null ? [{ icon: Bath, label: "Washrooms", value: String(prop.washrooms) }] : []),
                   { icon: Car, label: "Parking", value: `${prop.parking_count} (${prop.parking_type || "Covered"})` },
                   { icon: Compass, label: "Facing", value: prop.facing || "East" },
-                  { icon: Layers, label: "Floor", value: prop.floor_number ? `${prop.floor_number} of ${prop.total_floors}` : "Ground" },
+                  ...(prop.floor_number != null
+                    ? [{ icon: Layers, label: "Floor", value: prop.total_floors ? `${prop.floor_number} of ${prop.total_floors}` : `Floor ${prop.floor_number}` }]
+                    : []),
                   { icon: Calendar, label: "Building Age", value: prop.building_age || "New Building" },
-                  { icon: Building, label: "Possession", value: prop.possession_status.replace(/_/g, " ") },
+                  { icon: Building, label: "Possession", value: (prop.possession_status || "ready_to_move").replace(/_/g, " ") },
+                  ...(prop.project_name ? [{ icon: Building, label: "Project", value: prop.project_name }] : []),
+                  ...(prop.bachelors_allowed != null ? [{ icon: CheckCircle2, label: "Bachelors", value: prop.bachelors_allowed ? "Allowed" : "Not Allowed" }] : []),
+                  ...(prop.meals_included != null ? [{ icon: CheckCircle2, label: "Meals Included", value: prop.meals_included ? "Yes" : "No" }] : []),
                 ].map((spec) => (
                   <div key={spec.label} className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
                     <spec.icon className="h-4 w-4 text-blue-600" />
@@ -379,36 +395,72 @@ export default function PropertyDetailPage() {
 
           {/* Right 4 Columns — Sticky Action Panel */}
           <div className="space-y-6 lg:col-span-4">
-            {/* Agent / Owner Card */}
-            {prop.agent && (
-              <div className="card-premium p-5">
+            {/* Public Contact Card — Strictly Agent for Agent-Posted, Owner for Direct-Owner */}
+            {publicContact && (
+              <div className="card-premium p-5" data-testid="public-contact-card">
                 <div className="flex items-center gap-3.5">
-                  <img
-                    src={prop.agent.photo_url || "/placeholder-property.svg"}
-                    alt={prop.agent.full_name}
-                    className="h-14 w-14 rounded-full object-cover ring-2 ring-blue-100"
-                  />
-                  <div>
-                    <p className="text-base font-bold text-slate-900">{prop.agent.full_name}</p>
-                    <p className="text-xs font-semibold text-blue-600">{prop.agent.agency_name}</p>
-                    <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-amber-500">
-                      <Star className="h-3.5 w-3.5 fill-current" /> {prop.agent.rating} Rating
+                  {publicContact.photo_url ? (
+                    <img
+                      src={publicContact.photo_url}
+                      alt={publicContact.name}
+                      className="h-14 w-14 rounded-full object-cover ring-2 ring-blue-100"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-lg font-extrabold text-white ring-2 ring-blue-100">
+                      {(publicContact.name || "IH").slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-base font-extrabold text-slate-900 truncate" data-testid="posted-by-label">
+                      {publicContact.display_label}
                     </p>
+                    <p className="text-xs font-bold text-blue-600" data-testid="posted-by-role">
+                      {publicContact.role_subtitle}
+                    </p>
+                    {publicContact.agent_code && (
+                      <p className="mt-0.5 font-mono text-[11px] font-semibold text-slate-500">
+                        Agent ID: {publicContact.agent_code}
+                      </p>
+                    )}
+                    {publicContact.rating && (
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-amber-500">
+                        <Star className="h-3.5 w-3.5 fill-current" /> {publicContact.rating} Rating
+                      </p>
+                    )}
                   </div>
                 </div>
-                {(contactPhone || whatsappUrl) && (
+                {contactPhoneDisplay && (
+                  <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs font-bold text-slate-700">
+                    Authorized Contact: {contactPhoneDisplay}
+                  </p>
+                )}
+                {contactTelHref || whatsappUrl ? (
                   <div className="mt-4 grid grid-cols-2 gap-2">
-                    {contactPhone && (
-                      <a href={`tel:${contactPhone}`} className="btn-gradient-accent !py-2 text-xs">
-                        <Phone className="h-3.5 w-3.5" /> Call Owner
+                    {contactTelHref && (
+                      <a
+                        href={contactTelHref}
+                        data-testid="public-call-btn"
+                        className="btn-gradient-accent !py-2.5 text-xs justify-center"
+                      >
+                        <Phone className="h-3.5 w-3.5" /> {contactCtaLabel}
                       </a>
                     )}
                     {whatsappUrl && (
-                      <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-gradient-emerald !py-2 text-xs">
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="public-whatsapp-btn"
+                        className="btn-gradient-emerald !py-2.5 text-xs justify-center"
+                      >
                         <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
                       </a>
                     )}
                   </div>
+                ) : (
+                  <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                    Authorized contact number is currently unavailable. Please schedule a site visit below.
+                  </p>
                 )}
               </div>
             )}
@@ -465,9 +517,9 @@ export default function PropertyDetailPage() {
         }}
       >
         <div className="mx-auto flex max-w-md items-center justify-between gap-2">
-          {contactPhone ? (
-            <a href={`tel:${contactPhone}`} className="btn-gradient-accent flex-1 !py-2 text-xs">
-              <Phone className="h-3.5 w-3.5" /> Call
+          {contactTelHref ? (
+            <a href={contactTelHref} className="btn-gradient-accent flex-1 !py-2 text-xs justify-center">
+              <Phone className="h-3.5 w-3.5" /> {contactCtaLabel}
             </a>
           ) : null}
           {whatsappUrl ? (

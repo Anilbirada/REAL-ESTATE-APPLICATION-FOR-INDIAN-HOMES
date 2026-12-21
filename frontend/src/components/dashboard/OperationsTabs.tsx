@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   Calendar, CheckCircle2, FileText, Upload, Download, IndianRupee, Wrench, Bell, Shield, Heart,
 } from "lucide-react";
-import { apiFetch, API_V1, formatINR, getStoredToken } from "@/lib/api";
+import { apiFetch, API_V1, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import PropertyCard from "@/components/PropertyCard";
 
@@ -365,8 +365,7 @@ export function DocumentsTab() {
                 href={`${API_V1}/documents/${d.id}/download`}
                 onClick={(e) => {
                   e.preventDefault();
-                  const token = getStoredToken();
-                  fetch(`${API_V1}/documents/${d.id}/download`, { headers: { Authorization: `Bearer ${token}` } })
+                  fetch(`${API_V1}/documents/${d.id}/download`, { credentials: "include" })
                     .then((r) => r.blob())
                     .then((blob) => {
                       const url = URL.createObjectURL(blob);
@@ -469,6 +468,8 @@ export function NotificationsTab() {
 export function AdminUsersTab() {
   const [users, setUsers] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+  const [adminError, setAdminError] = useState("");
+  const [adminSuccess, setAdminSuccess] = useState("");
   const load = async () => {
     const [u, l] = await Promise.all([
       apiFetch("/admin/users", { auth: true }),
@@ -480,24 +481,64 @@ export function AdminUsersTab() {
   useEffect(() => { load().catch(console.error); }, []);
 
   const toggleSuspend = async (u: any) => {
-    await apiFetch(`/admin/users/${u.id}`, {
-      method: "PUT",
-      auth: true,
-      body: JSON.stringify({ is_suspended: !u.is_suspended }),
-    });
-    await load();
+    setAdminError("");
+    setAdminSuccess("");
+    try {
+      await apiFetch(`/admin/users/${u.id}`, {
+        method: "PUT",
+        auth: true,
+        body: JSON.stringify({ is_suspended: !u.is_suspended }),
+      });
+      await load();
+    } catch (err: any) {
+      setAdminError(err?.message || "Action not permitted.");
+    }
+  };
+
+  const recoverMobile = async (u: any) => {
+    setAdminError("");
+    setAdminSuccess("");
+    const mobile = window.prompt(`Enter verified 10-digit Indian mobile (+91) for ${u.full_name}:`);
+    if (!mobile) return;
+    const reason = window.prompt("Enter identity verification reason (min 10 characters):");
+    if (!reason || reason.trim().length < 10) {
+      setAdminError("A verification reason of at least 10 characters is required.");
+      return;
+    }
+    try {
+      await apiFetch(`/admin/users/${u.id}/mobile`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ mobile: mobile.trim(), country_code: "+91", reason: reason.trim() }),
+      });
+      setAdminSuccess(`Verified mobile updated for ${u.full_name}.`);
+      await load();
+    } catch (err: any) {
+      setAdminError(err?.message || "Could not update mobile number.");
+    }
   };
 
   return (
     <div className="space-y-6">
       <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900"><Shield className="h-5 w-5 text-purple-600" /> Users & Access Control</h2>
+      {adminError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {adminError}
+        </div>
+      )}
+      {adminSuccess && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
+          {adminSuccess}
+        </div>
+      )}
       <div className="card-premium overflow-x-auto">
-        <table className="w-full min-w-[640px] text-left text-xs">
+        <table className="w-full min-w-[740px] text-left text-xs">
           <thead className="border-b border-slate-100 bg-slate-50 uppercase text-slate-600">
             <tr>
               <th className="p-3.5">Name</th>
-              <th className="p-3.5">Email</th>
+              <th className="p-3.5">Mobile / Email</th>
               <th className="p-3.5">Role</th>
+              <th className="p-3.5">OTP Status</th>
               <th className="p-3.5">Status</th>
               <th className="p-3.5 text-right">Action</th>
             </tr>
@@ -506,10 +547,23 @@ export function AdminUsersTab() {
             {users.map((u) => (
               <tr key={u.id}>
                 <td className="p-3.5 font-bold text-slate-900">{u.full_name}</td>
-                <td className="p-3.5 text-slate-600">{u.email}</td>
+                <td className="p-3.5 text-slate-600">
+                  <div className="font-semibold text-slate-800">{u.phone || "No mobile"}</div>
+                  {u.email && <div className="text-[11px] text-slate-400">{u.email}</div>}
+                </td>
                 <td className="p-3.5"><span className="rounded-full bg-purple-50 px-2.5 py-0.5 font-bold text-purple-700">{u.role_display}</span></td>
+                <td className="p-3.5">
+                  {u.mobile_login_ready ? (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">OTP Ready</span>
+                  ) : (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 font-bold text-amber-700">Needs Recovery</span>
+                  )}
+                </td>
                 <td className="p-3.5">{u.is_suspended ? <span className="text-rose-600 font-bold">Suspended</span> : <span className="text-emerald-600 font-bold">Active</span>}</td>
-                <td className="p-3.5 text-right">
+                <td className="p-3.5 text-right space-x-1.5">
+                  <button onClick={() => recoverMobile(u)} className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 hover:bg-blue-100">
+                    Recover Mobile
+                  </button>
                   <button onClick={() => toggleSuspend(u)} className="rounded-lg border border-slate-200 px-2.5 py-1 font-semibold hover:bg-slate-50">
                     {u.is_suspended ? "Activate" : "Suspend"}
                   </button>

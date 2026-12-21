@@ -47,6 +47,14 @@ class Property(Base):
     is_company_managed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     is_resale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     property_subtype: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
+    post_category: Mapped[Optional[str]] = mapped_column(String(60), nullable=True, index=True)
+    project_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    bachelors_allowed: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    meals_included: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    plot_length_ft: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    plot_breadth_ft: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    washrooms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    extra_specs: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     preferred_tenants: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     owner_contact_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     owner_contact_phone: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
@@ -103,9 +111,12 @@ class Property(Base):
     nearby_transport: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     video_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
-    # Ownership & Assignment
+    # Ownership, Submission & Public Contact Assignment (4-role separation)
+    created_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     owner_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     agent_id: Mapped[Optional[int]] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    listing_contact_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    listing_contact_type: Mapped[str] = mapped_column(String(20), default="owner", nullable=False, index=True)
     builder_id: Mapped[Optional[int]] = mapped_column(ForeignKey("builders.id", ondelete="SET NULL"), nullable=True, index=True)
     approved_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -126,7 +137,9 @@ class Property(Base):
     )
     agent = relationship("Agent", lazy="selectin")
     builder = relationship("Builder", lazy="selectin")
+    created_by_user = relationship("User", foreign_keys=[created_by_user_id], lazy="selectin")
     owner_user = relationship("User", foreign_keys=[owner_user_id], lazy="selectin")
+    listing_contact_user = relationship("User", foreign_keys=[listing_contact_user_id], lazy="selectin")
 
     __table_args__ = (
         Index("ix_properties_search", "listing_type", "city_name", "category", "status"),

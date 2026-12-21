@@ -12,58 +12,47 @@ from unittest.mock import patch
 from tests.conftest import login_as, login_with_otp, register_verified_user
 
 
+from app.sms.providers.mock import MockSmsProvider
+
+
 def test_mobile_only_registration_and_login(client):
-    captured: list[str] = []
+    reg = client.post(
+        "/api/v1/otp/send",
+        json={
+            "purpose": "register",
+            "full_name": "Mobile Only Customer",
+            "mobile": "9845901122",
+            "country_code": "+91",
+            "role": "owner",
+            "terms_accepted": True,
+        },
+    )
+    assert reg.status_code == 200, reg.text
+    reg_data = reg.json()
+    assert reg_data["masked_mobile"].endswith("1122")
+    otp = MockSmsProvider.last_otp_for("+919845901122")
+    assert otp
 
-    def _cap_sms(phone: str, otp_code: str, purpose: str = ""):
-        captured.append(otp_code)
-        return True, "sms_gateway"
+    ver = client.post("/api/v1/otp/verify", json={"request_id": reg_data["request_id"], "otp": otp})
+    assert ver.status_code == 200, ver.text
+    assert ver.json()["authenticated"] is True
 
-    with (
-        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
-        patch("app.api.v1.auth.send_sms_otp", side_effect=_cap_sms),
-    ):
-        reg = client.post(
-            "/api/v1/auth/register",
-            json={
-                "full_name": "Mobile Only Customer",
-                "phone": "9845901122",
-                "country_code": "+91",
-                "password": "MobileOnly@2026!",
-                "confirm_password": "MobileOnly@2026!",
-                "role": "owner",
-                "terms_accepted": True,
-            },
-        )
-        assert reg.status_code == 201, reg.text
-        reg_data = reg.json()
-        assert reg_data["masked_email"] is None
-        assert reg_data["masked_mobile"].endswith("1122")
-        assert len(captured) == 1
+    # Duplicate mobile in another format must be blocked
+    dup = client.post(
+        "/api/v1/otp/send",
+        json={
+            "purpose": "register",
+            "full_name": "Dup Mobile Customer",
+            "mobile": "+91 98459 01122",
+            "country_code": "+91",
+            "role": "buyer",
+            "terms_accepted": True,
+        },
+    )
+    assert dup.status_code == 409
 
-        ver = client.post(
-            "/api/v1/auth/register/verify-mobile",
-            json={"registration_token": reg_data["registration_token"], "otp_code": captured[0]},
-        )
-        assert ver.status_code == 200, ver.text
-        assert ver.json()["account_activated"] is True
-
-        # Duplicate mobile in another format must be blocked
-        dup = client.post(
-            "/api/v1/auth/register",
-            json={
-                "full_name": "Dup Mobile Customer",
-                "phone": "+91 98459 01122",
-                "country_code": "+91",
-                "password": "MobileOnly@2026!",
-                "role": "buyer",
-                "terms_accepted": True,
-            },
-        )
-        assert dup.status_code == 409
-
-    # Login with mobile + password + Mobile OTP
-    tokens = login_with_otp(client, identifier="9845901122", password="MobileOnly@2026!", country_code="+91")
+    # Login with mobile OTP (no password)
+    tokens = login_with_otp(client, identifier="9845901122", country_code="+91")
     assert tokens["user"]["phone"] == "+919845901122"
     assert tokens["user"]["email"] is None
 

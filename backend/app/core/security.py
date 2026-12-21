@@ -65,6 +65,18 @@ def normalize_phone(phone: Optional[str], country_code: Optional[str] = None) ->
     return f"+{cc_digits}{digits}"
 
 
+def is_valid_indian_mobile(phone: Optional[str], country_code: Optional[str] = "+91") -> bool:
+    """Strict Indian +91 10-digit mobile number validation (starts with 6, 7, 8, or 9)."""
+    cc_digits = re.sub(r"\D+", "", (country_code or "+91").strip())
+    if cc_digits != "91":
+        return False
+    norm = normalize_phone(phone, "+91")
+    if not norm or not norm.startswith("+91"):
+        return False
+    local = norm[3:]
+    return len(local) == 10 and local.isdigit() and local[0] in "6789"
+
+
 def is_valid_mobile_number(phone: Optional[str], country_code: Optional[str] = None) -> bool:
     """Validate normalized mobile number: +91 must be 10 digits starting with 6-9; international 8-15 digits."""
     norm = normalize_phone(phone, country_code)
@@ -116,7 +128,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def create_access_token(subject: str, role: str, extra: Optional[dict[str, Any]] = None) -> str:
+def create_access_token(
+    subject: str,
+    role: str,
+    session_id: Optional[str] = None,
+    auth_time: Optional[int] = None,
+    extra: Optional[dict[str, Any]] = None,
+) -> str:
     now = datetime.now(timezone.utc)
     expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     payload: dict[str, Any] = {
@@ -127,12 +145,16 @@ def create_access_token(subject: str, role: str, extra: Optional[dict[str, Any]]
         "exp": int(expire.timestamp()),
         "jti": secrets.token_hex(12),
     }
+    if session_id:
+        payload["sid"] = session_id
+    if auth_time is not None:
+        payload["auth_time"] = auth_time
     if extra:
         payload.update(extra)
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def create_refresh_token(subject: str, role: str) -> str:
+def create_refresh_token(subject: str, role: str, session_id: Optional[str] = None) -> str:
     now = datetime.now(timezone.utc)
     expire = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     payload: dict[str, Any] = {
@@ -143,6 +165,8 @@ def create_refresh_token(subject: str, role: str) -> str:
         "exp": int(expire.timestamp()),
         "jti": secrets.token_hex(16),
     }
+    if session_id:
+        payload["sid"] = session_id
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -154,16 +178,34 @@ def generate_secure_token(length: int = 32) -> str:
     return secrets.token_urlsafe(length)
 
 
-def hash_otp(otp_code: str, target: str, purpose: str = "") -> str:
-    """Compute keyed HMAC-SHA256 hash of an OTP bound to its purpose and normalized target."""
-    key = settings.SECRET_KEY.encode("utf-8")
-    scope = f"{purpose.strip().lower()}:{target.strip().lower()}" if purpose else target.strip().lower()
+def _otp_hmac_key() -> bytes:
+    """Dedicated OTP HMAC key; falls back to domain-separated derivation of SECRET_KEY if unset."""
+    if settings.OTP_HASH_SECRET and settings.OTP_HASH_SECRET.strip():
+        return settings.OTP_HASH_SECRET.strip().encode("utf-8")
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        b"rsr-technologies-otp-hmac-key-v1",
+        hashlib.sha256,
+    ).digest()
+
+
+def hash_otp(otp_code: str, target: str, purpose: str = "", request_id: str = "") -> str:
+    """Compute keyed HMAC-SHA256 hash of an OTP bound to its request_id, purpose, and normalized target."""
+    key = _otp_hmac_key()
+    parts = [p.strip().lower() for p in (purpose, target, request_id) if p and p.strip()]
+    scope = ":".join(parts)
     msg = f"{scope}|{otp_code.strip()}".encode("utf-8")
     return hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
-def verify_otp_hash(otp_code: str, target: str, stored_hash: str, purpose: str = "") -> bool:
-    expected = hash_otp(otp_code, target, purpose=purpose)
+def verify_otp_hash(
+    otp_code: str,
+    target: str,
+    stored_hash: str,
+    purpose: str = "",
+    request_id: str = "",
+) -> bool:
+    expected = hash_otp(otp_code, target, purpose=purpose, request_id=request_id)
     return hmac.compare_digest(expected, stored_hash)
 
 

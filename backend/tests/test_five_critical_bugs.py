@@ -66,12 +66,12 @@ def test_group_a_login_after_registration_and_logout(client):
     assert ref.status_code == 200
     assert ref.json()["access_token"]
 
-    # Wrong password must fail with 401
+    # Legacy password login returns 410 Gone
     bad = client.post(
         "/api/v1/auth/login",
         json={"email": "bug01.tester@example.com", "password": "WrongPassword!999"},
     )
-    assert bad.status_code == 401
+    assert bad.status_code == 410
 
 
 def test_group_b_owner_edit_property_and_ownership_security(client):
@@ -178,72 +178,52 @@ def test_group_c_duplicate_email_and_mobile_normalization(client):
         client,
         email="unique.bug03@example.com",
         full_name="Anil User",
-        phone="9876543210",
-        password="Password@2026",
+        phone="9876543219",
         role="buyer",
     )
 
-    with (
-        patch("app.api.v1.auth.is_email_provider_configured", return_value=True),
-        patch("app.api.v1.auth.is_sms_provider_configured", return_value=True),
-        patch("app.api.v1.auth.send_email_otp", return_value=(True, "smtp")),
-        patch("app.api.v1.auth.send_sms_otp", return_value=(True, "sms_gateway")),
-    ):
-        # 1. Exact duplicate email -> 409
-        d1 = client.post(
-            "/api/v1/auth/register",
+    # 1. Exact duplicate email -> 409
+    d1 = client.post(
+        "/api/v1/otp/send",
+        json={
+            "purpose": "register",
+            "email": "unique.bug03@example.com",
+            "full_name": "Dup 1",
+            "mobile": "9876500001",
+            "role": "buyer",
+            "terms_accepted": True,
+        },
+    )
+    assert d1.status_code == 409
+
+    # 2. Uppercase + whitespace duplicate email -> 409
+    d2 = client.post(
+        "/api/v1/otp/send",
+        json={
+            "purpose": "register",
+            "email": "UNIQUE.BUG03@EXAMPLE.COM",
+            "full_name": "Dup 2",
+            "mobile": "9876500002",
+            "role": "buyer",
+            "terms_accepted": True,
+        },
+    )
+    assert d2.status_code == 409
+
+    # 3. Same mobile number with different formatting (+91 space, +91 dash, leading 0, 91 prefix) -> 409
+    for idx, phone_variant in enumerate(["+91 9876543219", "+91-9876543219", "09876543219", "919876543219"]):
+        dp = client.post(
+            "/api/v1/otp/send",
             json={
-                "email": "unique.bug03@example.com",
-                "full_name": "Dup 1",
-                "phone": "9876500001",
-                "password": "Password@2026",
+                "purpose": "register",
+                "email": f"other{idx}.bug03@example.com",
+                "full_name": f"Phone Dup {idx}",
+                "mobile": phone_variant,
                 "role": "buyer",
+                "terms_accepted": True,
             },
         )
-        assert d1.status_code == 409
-        assert "already exists" in d1.json()["detail"].lower()
-
-        # 2. Uppercase + whitespace duplicate email -> 409
-        d2 = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "  UNIQUE.BUG03@EXAMPLE.COM ",
-                "full_name": "Dup 2",
-                "phone": "9876500002",
-                "password": "Password@2026",
-                "role": "buyer",
-            },
-        )
-        assert d2.status_code == 409
-
-        # 3. Same mobile number with different formatting (+91 space, +91 dash, leading 0, 91 prefix) -> 409
-        for idx, phone_variant in enumerate(["+91 9876543210", "+91-9876543210", "09876543210", "919876543210"]):
-            dp = client.post(
-                "/api/v1/auth/register",
-                json={
-                    "email": f"other{idx}.bug03@example.com",
-                    "full_name": f"Phone Dup {idx}",
-                    "phone": phone_variant,
-                    "password": "Password@2026",
-                    "role": "buyer",
-                },
-            )
-            assert dp.status_code == 409, f"Variant {phone_variant} should have been rejected"
-            assert "already exists" in dp.json()["detail"].lower()
-
-        # 4. Both email and phone duplicate -> combined message
-        dboth = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "unique.bug03@example.com",
-                "full_name": "Both Dup",
-                "phone": "+91 9876543210",
-                "password": "Password@2026",
-                "role": "buyer",
-            },
-        )
-        assert dboth.status_code == 409
-        assert "already exists" in dboth.json()["detail"].lower()
+        assert dp.status_code == 409, f"Variant {phone_variant} should have been rejected"
 
 
 def test_group_d_wishlist_persistence_and_removal(client):

@@ -67,83 +67,48 @@ def test_registration_to_login_mobile_variants_and_session_lifecycle(client):
 
 
 def test_registration_to_login_email_and_validation_cases(client):
-    # 5. Register & activate another account using email (mixed case + spaces)
+    # 5. Register & activate another account using optional email + mobile OTP
     register_verified_user(
         client,
         email="Email.Tester@Example.COM",
         full_name="Email Flow Tester",
         phone="9845077889",
-        password="EmailPass@2026",
         role="owner",
     )
 
-    # 6. Log in using email (uppercase/lowercase + spaces) via identifier + OTP
-    li_email = login_with_otp(client, identifier="  EMAIL.TESTER@example.com  ", password="EmailPass@2026")
-    assert li_email["user"]["role"] == "owner"
+    # 6. Log in using registered mobile via OTP
+    li = login_with_otp(client, identifier="9845077889", country_code="+91")
+    assert li["user"]["role"] == "owner"
 
-    # 7. Incorrect password must fail with 401
-    bad_pw = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "email.tester@example.com", "password": "WrongPassword@123"},
-    )
-    assert bad_pw.status_code == 401
+    # 7. Retired password login returns 410 Gone
+    assert client.post("/api/v1/auth/login", json={}).status_code == 410
 
-    # 8. Unregistered mobile number must fail with 401
-    unreg = client.post(
-        "/api/v1/auth/login",
-        json={"phone": "9899998888", "country_code": "+91", "password": "EmailPass@2026"},
-    )
-    assert unreg.status_code == 401
+    # 8. Unregistered mobile number must fail with 404
+    unreg = client.post("/api/v1/otp/send", json={"purpose": "login", "mobile": "9899998888", "country_code": "+91"})
+    assert unreg.status_code == 404
 
     # 9. Invalid mobile number must fail cleanly with 400 (at both register & login)
     bad_reg_phone = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "badphone@example.com",
-            "full_name": "Bad Phone",
-            "phone": "12345",
-            "password": "Password@2026",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
+        "/api/v1/otp/send",
+        json={"purpose": "register", "full_name": "Bad Phone", "mobile": "12345", "role": "buyer", "terms_accepted": True},
     )
     assert bad_reg_phone.status_code == 400
 
     bad_login_phone = client.post(
-        "/api/v1/auth/login",
-        json={"phone": "12345", "country_code": "+91", "password": "Password@2026"},
+        "/api/v1/otp/send",
+        json={"purpose": "login", "mobile": "12345", "country_code": "+91"},
     )
     assert bad_login_phone.status_code == 400
 
-    # 10. Invalid email format must fail cleanly
-    bad_email = client.post(
-        "/api/v1/auth/login",
-        json={"identifier": "invalid@email", "password": "Password@2026"},
-    )
-    assert bad_email.status_code == 400
-
-    # 11. Duplicate registration blocked (same phone in different format)
+    # 10. Duplicate registration blocked (same phone in different format)
     dup_phone = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": "another.unique@example.com",
-            "full_name": "Duplicate Phone",
-            "phone": "09845077889",
-            "password": "Password@2026",
-            "role": "buyer",
-            "terms_accepted": True,
-        },
+        "/api/v1/otp/send",
+        json={"purpose": "register", "full_name": "Duplicate Phone", "mobile": "09845077889", "role": "buyer", "terms_accepted": True},
     )
     assert dup_phone.status_code == 409
 
-    # 12. Existing seeded customer login still works (email & mobile + OTP)
-    demo_email = login_with_otp(client, identifier="buyer@indianhomes.in", password="IndianHomes@2026")
-    assert demo_email["access_token"]
-    with SessionLocal() as db:
-        for otp_row in db.scalars(select(RecoveryOTP).where(RecoveryOTP.purpose == "login_otp")).all():
-            otp_row.created_at = datetime.now(timezone.utc) - timedelta(seconds=61)
-        db.commit()
-    demo_phone = login_with_otp(client, identifier="9800000041", password="IndianHomes@2026", country_code="+91")
+    # 11. Existing seeded customer login works via mobile OTP
+    demo_phone = login_with_otp(client, identifier="9800000041", country_code="+91")
     assert demo_phone["access_token"]
 
 

@@ -40,6 +40,13 @@ export interface PropertySummary {
   rera_registered: boolean;
   primary_image: string;
   views_count?: number;
+  public_contact?: {
+    type: string;
+    display_label: string;
+    role_subtitle: string;
+    name: string;
+    cta_label: string;
+  } | null;
 }
 
 export default function PropertyCard({
@@ -202,11 +209,15 @@ export default function PropertyCard({
               {property.locality}, {property.region_name || property.city_name}
             </span>
             <div className="flex items-center gap-1 shrink-0">
-              {property.posted_by_type === "owner" && (
+              {property.public_contact?.type === "agent" ? (
+                <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700 border border-indigo-500/30">
+                  Agent: {property.public_contact.name}
+                </span>
+              ) : property.posted_by_type === "owner" ? (
                 <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 border border-emerald-500/30">
                   Owner
                 </span>
-              )}
+              ) : null}
               {property.rera_registered && (
                 <span className="rounded-md bg-blue-500/15 px-2 py-0.5 text-[10px] font-bold text-blue-600 border border-blue-500/30">
                   RERA

@@ -22,29 +22,35 @@ services:
       - key: CORS_ORIGINS
         value: https://indian-homes.vercel.app
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
-        value: "60"
+        value: "15"
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "7"
       - key: COOKIE_SECURE
         value: "true"
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: SMTP_FROM_EMAIL
-        sync: false
-      - key: SMTP_USE_TLS
-        value: "true"
-      - key: SMS_PROVIDER_URL
+      - key: OTP_HASH_SECRET
+        generateValue: true
+      - key: OTP_EXPIRY_SECONDS
+        value: "300"
+      - key: OTP_RESEND_COOLDOWN
+        value: "60"
+      - key: OTP_MAX_ATTEMPTS
+        value: "5"
+      - key: SMS_PROVIDER
         sync: false
       - key: SMS_API_KEY
         sync: false
+      - key: SMS_AUTH_KEY
+        sync: false
       - key: SMS_SENDER_ID
-        value: INDHOM
+        sync: false
+      - key: SMS_TEMPLATE_ID
+        sync: false
+      - key: SMS_ENTITY_ID
+        sync: false
+      - key: SMS_DLT_TEMPLATE_ID
+        sync: false
+      - key: SMS_WEBHOOK_SECRET
+        generateValue: true
 
 databases:
   - name: indian-homes-db
