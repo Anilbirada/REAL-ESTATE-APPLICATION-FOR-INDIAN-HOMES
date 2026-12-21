@@ -140,10 +140,14 @@ def _issue_and_send_otp(
             detail="Too many attempts. Please try again later.",
         )
 
-    # 60-second resend cooldown
+    # 60-second resend cooldown (only count active/used OTPs, never failed-delivery invalidated rows)
     recent = db.scalar(
         select(RecoveryOTP)
-        .where(RecoveryOTP.target == target, RecoveryOTP.purpose == purpose)
+        .where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.invalidated.is_(False),
+        )
         .order_by(RecoveryOTP.created_at.desc())
     )
     if recent and recent.created_at:
@@ -675,7 +679,28 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
             purpose = "verify_contact_email"
             target = user.normalized_email or normalize_email(user.email or "")
 
-    _issue_and_send_otp(db, channel=default_channel, target=target, purpose=purpose, user_id=user.id)
+    # If a valid, active, unexpired OTP was just sent within the cooldown window,
+    # proceed directly to the OTP screen instead of blocking login with a 429 wait error.
+    now_utc = datetime.now(timezone.utc)
+    active_recent = db.scalar(
+        select(RecoveryOTP)
+        .where(
+            RecoveryOTP.target == target,
+            RecoveryOTP.purpose == purpose,
+            RecoveryOTP.is_used.is_(False),
+            RecoveryOTP.invalidated.is_(False),
+            RecoveryOTP.expires_at > now_utc,
+        )
+        .order_by(RecoveryOTP.created_at.desc())
+    )
+    cooldown_sec = OTP_RESEND_COOLDOWN_SECONDS
+    otp_message = "OTP sent successfully."
+    if active_recent and active_recent.created_at and (now_utc - _as_utc(active_recent.created_at)).total_seconds() < OTP_RESEND_COOLDOWN_SECONDS:
+        elapsed = (now_utc - _as_utc(active_recent.created_at)).total_seconds()
+        cooldown_sec = max(1, int(OTP_RESEND_COOLDOWN_SECONDS - elapsed))
+        otp_message = "An active OTP was already sent. Please enter it below."
+    else:
+        _issue_and_send_otp(db, channel=default_channel, target=target, purpose=purpose, user_id=user.id)
 
     challenge_jti = py_secrets.token_hex(16)
     challenge_token = jwt.encode(
@@ -707,9 +732,9 @@ def login(payload: UserLogin, request: Request, db: Session = Depends(get_db)):
         masked_mobile=mask_phone(user.phone),
         email_verified=email_verified,
         mobile_verified=mobile_verified,
-        cooldown_seconds=OTP_RESEND_COOLDOWN_SECONDS,
+        cooldown_seconds=cooldown_sec,
         expires_in_seconds=OTP_EXPIRY_MINUTES * 60,
-        message="OTP sent successfully.",
+        message=otp_message,
     )
 
 
