@@ -710,8 +710,10 @@ def seed_database():
 
         from app.db.bengaluru_seed import seed_bengaluru_ecosystem
         from app.db.marketplace_seed import seed_marketplace_enhancements
+        from app.db.short_term_stay_seed import seed_short_term_stays
         blr_summary = seed_bengaluru_ecosystem(db)
         mkt_summary = seed_marketplace_enhancements(db)
+        seed_short_term_stays(db)
         db.commit()
         print(
             f"Seeded successfully! Regions: {blr_summary['regions']}, "

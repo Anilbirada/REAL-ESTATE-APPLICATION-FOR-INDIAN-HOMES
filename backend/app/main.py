@@ -9,7 +9,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -137,6 +137,9 @@ def _bootstrap_vercel_db() -> None:
                 from app.db.bengaluru_seed import seed_bengaluru_ecosystem
                 seed_bengaluru_ecosystem(db)
 
+            from app.db.short_term_stay_seed import seed_short_term_stays
+            seed_short_term_stays(db)
+
             # Optional operator bootstrap for the very first Super Admin (OTP-only, no password)
             if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
                 from app.core.security import is_valid_indian_mobile, normalize_phone
@@ -257,6 +260,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(notifications.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(ads.router, prefix=prefix)
+    app.include_router(short_term_stays.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])

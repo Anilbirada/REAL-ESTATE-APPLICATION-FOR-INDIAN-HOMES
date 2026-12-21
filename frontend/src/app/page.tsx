@@ -15,6 +15,7 @@ import PropertyCard, { PropertySummary } from "@/components/PropertyCard";
 import PropertySearchBar from "@/components/home/PropertySearchBar";
 import CategoryBrowseSection from "@/components/home/CategoryBrowseSection";
 import BengaluruLocationsSection from "@/components/home/BengaluruLocationsSection";
+import ShortTermStaysSection from "@/components/home/ShortTermStaysSection";
 import ListPropertyCTA from "@/components/home/ListPropertyCTA";
 
 export default function HomePage() {
@@ -402,6 +403,9 @@ export default function HomePage() {
           </div>
         </section>
       )}
+
+      {/* SHORT-TERM STAYS IN BENGALURU (HOURLY & DAILY) */}
+      <ShortTermStaysSection />
 
       {/* EXPLORE BANGALORE LOCATIONS */}
       <BengaluruLocationsSection regions={regions} localities={allLocalities} />
