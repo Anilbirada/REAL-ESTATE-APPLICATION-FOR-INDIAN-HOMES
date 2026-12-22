@@ -132,9 +132,19 @@
     scroll-behavior: smooth;
     overflow-x: clip;
   }
-  @media (min-width: 2200px) {
+  @media (min-width: 1920px) {
     html {
-      font-size: 18px;
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 2560px) {
+    html {
+      font-size: 19px;
+    }
+  }
+  @media (min-width: 3400px) {
+    html {
+      font-size: 22px;
     }
   }
   body {

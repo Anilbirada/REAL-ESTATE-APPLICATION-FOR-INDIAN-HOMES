@@ -237,41 +237,42 @@ export default function HomePage() {
       {/* BROWSE PROPERTIES BY CATEGORY */}
       <CategoryBrowseSection />
 
-      {/* PROPERTIES MAINTAINED BY US */}
+      {/* MANAGED BY INDIAN HOMES */}
       <section
-        className="border-b py-14 transition-colors duration-300"
+        className="border-b py-14 transition-colors duration-300 bg-gradient-to-b from-sky-50/70 via-white to-blue-50/40"
         style={{
-          backgroundColor: "var(--color-background)",
           borderColor: "var(--color-border)",
         }}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
-                style={{
-                  backgroundColor: "var(--color-surface)",
-                  borderColor: "var(--color-border)",
-                  color: "var(--color-primary)",
-                }}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" /> Company-Managed Portfolio
-              </span>
-              <h2
-                className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl"
-                style={{ color: "var(--color-text)" }}
-              >
-                Properties Maintained by Us
-              </h2>
+          <div className="rounded-3xl bg-gradient-to-r from-[#0B2245] via-[#153B75] to-[#0E5A8A] p-6 sm:p-8 text-white shadow-xl">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="max-w-2xl">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300 backdrop-blur-sm">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Directly Managed Portfolio • End-to-End Care
+                </span>
+                <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight sm:text-3xl lg:text-4xl text-white">
+                  Managed by Indian Homes
+                </h2>
+                <p className="mt-2 text-xs sm:text-sm text-sky-100 leading-relaxed">
+                  Selected Bengaluru properties directly managed by Indian Homes Properties — with verified tenants, periodic site inspections, rent management, maintenance, and remote NRI owner support.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <Link
+                  href="/properties?company_managed=true"
+                  className="btn-gradient-emerald !px-4 !py-2.5 text-xs font-extrabold shadow"
+                >
+                  View Managed Properties <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/nri-property-management"
+                  className="rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-xs font-extrabold text-white backdrop-blur-sm transition hover:bg-white/20"
+                >
+                  Enroll Your Property
+                </Link>
+              </div>
             </div>
-            <Link
-              href="/properties?company_managed=true"
-              className="inline-flex items-center gap-1 text-sm font-bold hover:underline"
-              style={{ color: "var(--color-primary)" }}
-            >
-              View All Maintained Properties <ArrowRight className="h-4 w-4" />
-            </Link>
           </div>
 
           {companyManagedProps.length > 0 ? (
@@ -284,14 +285,14 @@ export default function HomePage() {
             <div
               className="mt-7 rounded-2xl border p-6 text-center text-sm"
               style={{
-                backgroundColor: "var(--color-surface)",
+                backgroundColor: "var(--color-card)",
                 borderColor: "var(--color-border)",
                 color: "var(--color-text-muted)",
               }}
             >
-              No company-managed properties are currently listed.{" "}
+              No properties currently marked under Managed by Indian Homes.{" "}
               <Link href="/properties?company_managed=true" className="font-bold underline" style={{ color: "var(--color-primary)" }}>
-                Browse Properties Maintained by Us
+                Browse Managed by Indian Homes
               </Link>
             </div>
           )}

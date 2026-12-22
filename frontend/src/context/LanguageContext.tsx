@@ -10,7 +10,7 @@ const DICT: Record<AppLang, Record<string, string>> = {
   en: {
     "nav.home": "Home",
     "nav.short_term_stays": "Short-Term Stays",
-    "nav.maintained_by_us": "Maintained by Us",
+    "nav.maintained_by_us": "Managed by Indian Homes",
     "nav.buy": "Buy",
     "nav.rent": "Rent",
     "nav.resale": "Resale",

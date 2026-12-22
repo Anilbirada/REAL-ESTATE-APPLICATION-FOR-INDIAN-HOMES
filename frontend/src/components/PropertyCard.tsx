@@ -133,8 +133,8 @@ export default function PropertyCard({
             {listingBadge}
           </span>
           {property.is_company_managed && (
-            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
-              Maintained by Us
+            <span className="rounded-full bg-gradient-to-r from-[#0F2952] to-[#1E40AF] px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 shadow">
+              Managed by Indian Homes
             </span>
           )}
           {property.is_resale && (

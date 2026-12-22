@@ -610,7 +610,7 @@ export default function PropertyManagementTab() {
                                 : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
                             }`}
                           >
-                            {p.is_company_managed ? "Maintained ✓" : "Mark Maintained"}
+                            {p.is_company_managed ? "Managed by IH ✓" : "Mark Managed"}
                           </button>
                           <button
                             type="button"
@@ -758,7 +758,7 @@ export default function PropertyManagementTab() {
                           checked={editForm.is_company_managed}
                           onChange={(e) => setEditForm({ ...editForm, is_company_managed: e.target.checked })}
                         />
-                        Properties Maintained by Us (Company Managed)
+                        Managed by Indian Homes (Company Managed)
                       </label>
                     )}
                   </div>

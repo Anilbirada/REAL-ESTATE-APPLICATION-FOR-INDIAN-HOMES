@@ -211,7 +211,7 @@ export function PropertiesExplorer({
               </p>
               <h1 className="mt-1 text-3xl font-extrabold text-slate-900">
                 {filters.company_managed
-                  ? "Properties Maintained by Us"
+                  ? "Managed by Indian Homes"
                   : filters.is_resale
                   ? "Resale Properties in Bengaluru"
                   : activeLocalityObj
@@ -480,7 +480,7 @@ export function PropertiesExplorer({
                     checked={filters.company_managed}
                     onChange={(e) => { setFilters({ ...filters, company_managed: e.target.checked }); setPage(1); }}
                   />
-                  Properties Maintained by Us
+                  Managed by Indian Homes
                 </label>
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input
