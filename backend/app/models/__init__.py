@@ -58,6 +58,21 @@ from app.models.enterprise import (
     VerificationRequest,
     PropertyViewHistory,
 )
+from app.models.property_management import (
+    PropertyServiceCategory,
+    PropertyManagementEnquiry,
+    ManagedPropertyCase,
+    ManagedTenant,
+    RentalPaymentRecord,
+    PropertyInspection,
+    PartnerApplication,
+    PropertyServiceRequest,
+    PropertyServiceDocument,
+    RentalAgreementTemplate,
+    ManagedRentalAgreement,
+    AgreementSigner,
+    AgreementAuditLog,
+)
 
 __all__ = [
     "Role",
@@ -120,4 +135,17 @@ __all__ = [
     "SavedSearch",
     "VerificationRequest",
     "PropertyViewHistory",
+    "PropertyServiceCategory",
+    "PropertyManagementEnquiry",
+    "ManagedPropertyCase",
+    "ManagedTenant",
+    "RentalPaymentRecord",
+    "PropertyInspection",
+    "PartnerApplication",
+    "PropertyServiceRequest",
+    "PropertyServiceDocument",
+    "RentalAgreementTemplate",
+    "ManagedRentalAgreement",
+    "AgreementSigner",
+    "AgreementAuditLog",
 ]

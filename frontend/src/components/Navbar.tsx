@@ -13,6 +13,7 @@ import { useLanguage, AppLang } from "@/context/LanguageContext";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
+  { href: "/nri-property-management", label: "NRI Property Mgmt" },
   { href: "/short-term-stays", label: "Short-Term Stays" },
   { href: "/properties?company_managed=true", label: "Maintained by Us" },
   { href: "/properties?listing_type=buy", label: "Buy" },

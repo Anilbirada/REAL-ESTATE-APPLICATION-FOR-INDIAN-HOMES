@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import RoomGuestAllocator from "@/components/short-term/RoomGuestAllocator";
 
 function defaultDateTimeLocal(hoursFromNow: number): string {
   const d = new Date(Date.now() + hoursFromNow * 3600 * 1000);
@@ -42,6 +43,8 @@ export default function ShortTermStayDetailPage() {
   const [checkIn, setCheckIn] = useState(() => defaultDateTimeLocal(2));
   const [checkOut, setCheckOut] = useState(() => defaultDateTimeLocal(6));
   const [guests, setGuests] = useState(2);
+  const [roomsAllocation, setRoomsAllocation] = useState<number[]>([2]);
+  const [paymentMethod, setPaymentMethod] = useState<"pay_at_property" | "online">("pay_at_property");
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -93,7 +96,8 @@ export default function ShortTermStayDetailPage() {
           booking_mode: bookingMode,
           check_in_at: new Date(checkIn).toISOString(),
           check_out_at: new Date(checkOut).toISOString(),
-          guests_count: guests,
+          guests_count: roomsAllocation.reduce((s, g) => s + g, 0),
+          rooms_allocation: roomsAllocation,
         }),
       })
         .then((res) => setPricing(res))
@@ -103,7 +107,7 @@ export default function ShortTermStayDetailPage() {
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [stay, roomId, bookingMode, checkIn, checkOut, guests]);
+  }, [stay, roomId, bookingMode, checkIn, checkOut, guests, roomsAllocation]);
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,7 +133,9 @@ export default function ShortTermStayDetailPage() {
           booking_mode: bookingMode,
           check_in_at: new Date(checkIn).toISOString(),
           check_out_at: new Date(checkOut).toISOString(),
-          guests_count: guests,
+          guests_count: roomsAllocation.reduce((s, g) => s + g, 0),
+          rooms_allocation: roomsAllocation,
+          payment_method: paymentMethod,
           guest_name: guestName,
           guest_phone: guestPhone,
           guest_email: guestEmail || null,
@@ -415,15 +421,38 @@ export default function ShortTermStayDetailPage() {
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-[var(--color-text-muted)]">Guests</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={stay.max_guests}
-                      value={guests}
-                      onChange={(e) => setGuests(Number(e.target.value) || 1)}
-                      className="input-premium mt-1 text-xs"
+                    <label className="text-xs font-bold text-[var(--color-text-muted)] mb-1 block">Rooms &amp; Guests (1=₹299, 2=₹499, 3=₹699)</label>
+                    <RoomGuestAllocator
+                      rooms={roomsAllocation}
+                      onChange={(next) => {
+                        setRoomsAllocation(next);
+                        setGuests(next.reduce((s, g) => s + g, 0));
+                      }}
                     />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-[var(--color-text-muted)] mb-1 block">Payment Preference</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("pay_at_property")}
+                        className={`rounded-xl border py-2 text-xs font-bold transition ${
+                          paymentMethod === "pay_at_property" ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-[var(--color-border)]"
+                        }`}
+                      >
+                        Pay at Property
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("online")}
+                        className={`rounded-xl border py-2 text-xs font-bold transition ${
+                          paymentMethod === "online" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-[var(--color-border)]"
+                        }`}
+                      >
+                        Online Payment
+                      </button>
+                    </div>
                   </div>
 
                   {/* Live Price Breakdown & Availability */}

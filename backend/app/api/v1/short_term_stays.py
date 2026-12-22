@@ -59,6 +59,25 @@ class PriceCalcRequest(BaseModel):
     check_in_at: datetime
     check_out_at: datetime
     guests_count: int = Field(default=1, ge=1, le=20)
+    rooms_allocation: Optional[list[int]] = None  # e.g. [2, 3] -> Room 1 (2 guests), Room 2 (3 guests), max 3 per room
+
+
+class BookingRequestCreate(BaseModel):
+    stay_id: int
+    room_id: Optional[int] = None
+    booking_mode: str = Field(pattern="^(hourly|daily)$")
+    check_in_at: datetime
+    check_out_at: datetime
+    guests_count: int = Field(default=1, ge=1, le=20)
+    rooms_allocation: Optional[list[int]] = None
+    payment_method: str = Field(default="pay_at_property", pattern="^(online|pay_at_property)$")
+    guest_name: str = Field(min_length=2, max_length=150)
+    guest_phone: str = Field(min_length=8, max_length=30)
+    guest_email: Optional[str] = Field(default=None, max_length=255)
+    special_requests: Optional[str] = Field(default=None, max_length=1000)
+    promo_campaign_id: Optional[int] = None
+    visitor_id: Optional[str] = Field(default=None, max_length=80)
+    otp_challenge_id: Optional[int] = None
 
 
 class BookingCreateRequest(BaseModel):
@@ -135,22 +154,6 @@ class OwnerStayUpdateRequest(BaseModel):
 class AdminStayModerateRequest(BaseModel):
     action: str = Field(pattern="^(approve|verify|suspend|reject|toggle_featured)$")
     reason: Optional[str] = None
-
-
-class BookingRequestCreate(BaseModel):
-    stay_id: int
-    room_id: Optional[int] = None
-    booking_mode: str = Field(pattern="^(hourly|daily)$")
-    check_in_at: datetime
-    check_out_at: datetime
-    guests_count: int = Field(default=1, ge=1, le=20)
-    guest_name: str = Field(min_length=2, max_length=150)
-    guest_phone: str = Field(min_length=8, max_length=30)
-    guest_email: Optional[str] = Field(default=None, max_length=255)
-    special_requests: Optional[str] = Field(default=None, max_length=1000)
-    promo_campaign_id: Optional[int] = None
-    visitor_id: Optional[str] = Field(default=None, max_length=80)
-    otp_challenge_id: Optional[int] = None
 
 
 class AdminBookingStatusUpdate(BaseModel):
@@ -308,6 +311,22 @@ def _serialize_booking(b: ShortTermBooking, include_guest_contact: bool = False)
         data["guest_phone"] = b.guest_phone
         data["guest_email"] = b.guest_email
         data["special_requests"] = b.special_requests
+
+    # STRICT BACKEND RULE: Owner/Agent contact visible ONLY AFTER booking confirmation
+    is_confirmed = b.status in ("confirmed", "checked_in", "completed")
+    if is_confirmed and b.stay:
+        owner = b.stay.owner_user
+        data["host_contact_unlocked"] = True
+        data["host_name"] = owner.full_name if owner else "Indian Homes Hospitality Desk"
+        data["host_phone"] = owner.phone if owner and owner.phone else "+91 80 4123 4567"
+        data["property_address"] = b.stay.address
+        data["check_in_instructions"] = f"Check-in: {b.stay.check_in_time}. Present booking reference {b.booking_code} and valid Govt ID."
+    else:
+        data["host_contact_unlocked"] = False
+        data["host_name"] = None
+        data["host_phone"] = None
+        data["property_address"] = None
+        data["check_in_instructions"] = "Owner/Agent contact & exact check-in instructions unlock automatically after booking confirmation."
     return data
 
 
@@ -339,12 +358,40 @@ def _count_overlapping_bookings(
     return db.scalar(stmt) or 0
 
 
+GUEST_TIER_RATES_INR = {1: 299.0, 2: 499.0, 3: 699.0}
+
+
+def _compute_tiered_rooms_breakdown(rooms_allocation: list[int], multiplier: int) -> tuple[list[dict], float, int]:
+    """Calculate independent per-room tiered pricing (1=₹299, 2=₹499, 3=₹699; max 3 guests/room)."""
+    if not rooms_allocation or len(rooms_allocation) > 10:
+        raise HTTPException(status_code=400, detail="Please select between 1 and 10 rooms.")
+    breakdown: list[dict] = []
+    total_base = 0.0
+    total_guests = 0
+    for idx, g_count in enumerate(rooms_allocation, start=1):
+        if g_count < 1 or g_count > 3:
+            raise HTTPException(status_code=400, detail=f"Room {idx} must have between 1 and 3 guests.")
+        unit_rate = GUEST_TIER_RATES_INR[g_count]
+        room_total = round(unit_rate * multiplier, 2)
+        breakdown.append({
+            "room_number": idx,
+            "guests": g_count,
+            "rate_per_unit_inr": unit_rate,
+            "multiplier": multiplier,
+            "room_subtotal_inr": room_total,
+        })
+        total_base += room_total
+        total_guests += g_count
+    return breakdown, round(total_base, 2), total_guests
+
+
 def _compute_pricing(
     stay: ShortTermStay,
     room: ShortTermRoom,
     booking_mode: str,
     check_in: datetime,
     check_out: datetime,
+    rooms_allocation: Optional[list[int]] = None,
 ) -> dict:
     ci = _to_utc(check_in)
     co = _to_utc(check_out)
@@ -368,13 +415,23 @@ def _compute_pricing(
                 detail="Hourly bookings cannot exceed 24 hours. Please switch to Daily booking mode.",
             )
         duration_hours = int(hours)
-        base_amount = round(float(room.hourly_rate_inr) * duration_hours, 2)
+        if rooms_allocation:
+            room_breakdown, base_amount, total_guests = _compute_tiered_rooms_breakdown(rooms_allocation, duration_hours)
+        else:
+            room_breakdown = []
+            total_guests = 1
+            base_amount = round(float(room.hourly_rate_inr) * duration_hours, 2)
     else:
         days = max(1, math.ceil(delta_seconds / 86400.0))
         if days > 30:
             raise HTTPException(status_code=400, detail="Short-term daily stays cannot exceed 30 days.")
         duration_days = int(days)
-        base_amount = round(float(room.daily_rate_inr) * duration_days, 2)
+        if rooms_allocation:
+            room_breakdown, base_amount, total_guests = _compute_tiered_rooms_breakdown(rooms_allocation, duration_days)
+        else:
+            room_breakdown = []
+            total_guests = 1
+            base_amount = round(float(room.daily_rate_inr) * duration_days, 2)
 
     cleaning_fee = round(float(stay.cleaning_fee_inr or 0), 2)
     taxable = base_amount + cleaning_fee
@@ -385,6 +442,9 @@ def _compute_pricing(
         "booking_mode": booking_mode,
         "duration_hours": duration_hours,
         "duration_days": duration_days,
+        "rooms_count": len(rooms_allocation) if rooms_allocation else 1,
+        "total_guests": total_guests if rooms_allocation else None,
+        "room_breakdown": room_breakdown,
         "unit_rate_inr": float(room.hourly_rate_inr if booking_mode == "hourly" else room.daily_rate_inr),
         "base_amount_inr": base_amount,
         "cleaning_fee_inr": cleaning_fee,
@@ -608,14 +668,16 @@ def create_short_term_booking_request(
 
     ci = _to_utc(payload.check_in_at)
     co = _to_utc(payload.check_out_at)
-    pricing = _compute_pricing(stay, room, payload.booking_mode, ci, co)
+    pricing = _compute_pricing(stay, room, payload.booking_mode, ci, co, rooms_allocation=payload.rooms_allocation)
+    effective_guests = pricing["total_guests"] if payload.rooms_allocation else payload.guests_count
+    rooms_needed = len(payload.rooms_allocation) if payload.rooms_allocation else 1
 
     # Check if room is already fully booked by CONFIRMED bookings
     confirmed_overlap = _count_overlapping_bookings(db, room_id=room.id, check_in=ci, check_out=co)
-    if confirmed_overlap >= room.total_units:
+    if confirmed_overlap + rooms_needed > room.total_units:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Selected room is already confirmed for this time slot. Please choose another slot or room.",
+            detail="Selected room is already confirmed for this time slot or lacks sufficient units. Please choose another slot or room.",
         )
 
     booking = ShortTermBooking(
@@ -628,7 +690,7 @@ def create_short_term_booking_request(
         check_out_at=co,
         duration_hours=pricing["duration_hours"],
         duration_days=pricing["duration_days"],
-        guests_count=payload.guests_count,
+        guests_count=effective_guests,
         base_amount_inr=pricing["base_amount_inr"],
         cleaning_fee_inr=pricing["cleaning_fee_inr"],
         tax_amount_inr=pricing["tax_amount_inr"],
@@ -641,8 +703,8 @@ def create_short_term_booking_request(
         booking_flow="request",
         promo_campaign_id=payload.promo_campaign_id,
         visitor_id=payload.visitor_id,
-        payment_status="unpaid",
-        payment_provider="manual_request",
+        payment_status="unpaid",  # Never auto-mark pay_at_property as paid
+        payment_provider="razorpay" if payload.payment_method == "online" else "pay_at_property",
     )
     db.add(booking)
     db.flush()
@@ -1506,7 +1568,9 @@ def calculate_short_term_stay_price(
     if not room:
         raise HTTPException(status_code=400, detail="No active room found.")
 
-    pricing = _compute_pricing(stay, room, payload.booking_mode, payload.check_in_at, payload.check_out_at)
+    pricing = _compute_pricing(
+        stay, room, payload.booking_mode, payload.check_in_at, payload.check_out_at, rooms_allocation=payload.rooms_allocation
+    )
     overlapping = _count_overlapping_bookings(
         db,
         room_id=room.id,

@@ -9,7 +9,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -167,6 +167,8 @@ def _bootstrap_vercel_db() -> None:
 
             from app.api.v1.promo_popups import ensure_default_draft_campaign
             ensure_default_draft_campaign(db)
+            from app.api.v1.property_management import ensure_default_pm_categories
+            ensure_default_pm_categories(db)
 
             # Optional operator bootstrap for the very first Super Admin (OTP-only, no password)
             if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
@@ -328,6 +330,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(ads.router, prefix=prefix)
     app.include_router(short_term_stays.router, prefix=prefix)
     app.include_router(promo_popups.router, prefix=prefix)
+    app.include_router(property_management.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])
