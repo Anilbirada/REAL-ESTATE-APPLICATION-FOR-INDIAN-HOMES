@@ -49,7 +49,7 @@ export interface PropertySummary {
   } | null;
 }
 
-export default function PropertyCard({
+function PropertyCard({
   property,
   layout = "grid",
 }: {
@@ -117,6 +117,7 @@ export default function PropertyCard({
           src={imgSrc}
           alt={property.title}
           loading="lazy"
+          decoding="async"
           onError={() => setImgSrc("/placeholder-property.svg")}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
@@ -281,3 +282,5 @@ export default function PropertyCard({
     </div>
   );
 }
+
+export default React.memo(PropertyCard);

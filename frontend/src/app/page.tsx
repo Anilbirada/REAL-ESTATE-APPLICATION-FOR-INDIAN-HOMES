@@ -11,14 +11,16 @@ import {
   fetchBengaluruRegions,
   fetchBengaluruLocalities,
 } from "@/lib/locations";
+import dynamic from "next/dynamic";
 import PropertyCard, { PropertySummary } from "@/components/PropertyCard";
 import PropertySearchBar from "@/components/home/PropertySearchBar";
 import CategoryBrowseSection from "@/components/home/CategoryBrowseSection";
-import BengaluruLocationsSection from "@/components/home/BengaluruLocationsSection";
-import ShortTermStaysSection from "@/components/home/ShortTermStaysSection";
-import ListPropertyCTA from "@/components/home/ListPropertyCTA";
-import AiPropertySearchBar from "@/components/home/AiPropertySearchBar";
-import SmartRecommendationsSection from "@/components/home/SmartRecommendationsSection";
+
+const BengaluruLocationsSection = dynamic(() => import("@/components/home/BengaluruLocationsSection"));
+const ShortTermStaysSection = dynamic(() => import("@/components/home/ShortTermStaysSection"));
+const ListPropertyCTA = dynamic(() => import("@/components/home/ListPropertyCTA"));
+const AiPropertySearchBar = dynamic(() => import("@/components/home/AiPropertySearchBar"));
+const SmartRecommendationsSection = dynamic(() => import("@/components/home/SmartRecommendationsSection"));
 
 export default function HomePage() {
   const { config } = useSiteConfig();

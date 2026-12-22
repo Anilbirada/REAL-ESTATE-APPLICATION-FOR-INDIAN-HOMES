@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text, select, inspect as sa_inspect
@@ -22,6 +23,7 @@ app = FastAPI(
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -118,6 +120,19 @@ def _ensure_schema_columns() -> None:
                 for col_name, col_ddl in cols:
                     if col_name not in existing_cols:
                         conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_ddl}"))
+
+            # Idempotent composite performance indexes (non-destructive)
+            perf_indexes = [
+                ("properties", "ix_perf_props_blr_filter", "CREATE INDEX IF NOT EXISTS ix_perf_props_blr_filter ON properties (city_name, status, listing_type, is_resale, is_company_managed)"),
+                ("properties", "ix_perf_props_locality_status", "CREATE INDEX IF NOT EXISTS ix_perf_props_locality_status ON properties (locality, status, price_inr)"),
+                ("short_term_stays", "ix_perf_sts_city_status_region", "CREATE INDEX IF NOT EXISTS ix_perf_sts_city_status_region ON short_term_stays (city_name, status, region_id)"),
+            ]
+            for tbl, _idx_name, ddl in perf_indexes:
+                if tbl in existing_tables:
+                    try:
+                        conn.execute(text(ddl))
+                    except Exception:
+                        pass
     except Exception as exc:
         print(f"[vercel-bootstrap] schema column sync warning: {exc}")
 
@@ -240,6 +255,33 @@ async def global_exception_handler(request: Request, exc: Exception):
     raise exc
 
 
+PUBLIC_CACHE_RULES: list[tuple[str, str]] = [
+    ("/api/v1/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/v1/locations/", "public, s-maxage=600, stale-while-revalidate=1200"),
+    ("/api/locations/", "public, s-maxage=600, stale-while-revalidate=1200"),
+    ("/api/v1/amenities", "public, s-maxage=600, stale-while-revalidate=1200"),
+    ("/api/v1/insights/bengaluru", "public, s-maxage=120, stale-while-revalidate=300"),
+    ("/api/v1/property-management/service-categories", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/v1/properties/bengaluru", "public, s-maxage=60, stale-while-revalidate=180"),
+]
+
+NEVER_CACHE_PREFIXES = (
+    "/api/v1/auth",
+    "/api/v1/otp",
+    "/api/v1/admin",
+    "/api/v1/short-term-stays/bookings",
+    "/api/v1/short-term-stays/booking-requests",
+    "/api/v1/short-term-stays/my-bookings",
+    "/api/v1/bookings",
+    "/api/v1/payments",
+    "/api/v1/signing",
+    "/api/v1/verifications",
+    "/api/v1/saved-searches",
+    "/api/v1/notifications",
+)
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -247,6 +289,16 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(self), camera=()"
+
+    path = request.url.path
+    if "Cache-Control" not in response.headers:
+        if any(path.startswith(p) for p in NEVER_CACHE_PREFIXES) or request.headers.get("authorization"):
+            response.headers["Cache-Control"] = "no-store"
+        elif request.method == "GET" and response.status_code == 200:
+            for prefix, cc_val in PUBLIC_CACHE_RULES:
+                if path == prefix or path.startswith(prefix):
+                    response.headers["Cache-Control"] = cc_val
+                    break
     return response
 
 

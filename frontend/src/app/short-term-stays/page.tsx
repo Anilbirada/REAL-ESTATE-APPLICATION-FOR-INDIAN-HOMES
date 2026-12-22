@@ -110,7 +110,16 @@ export default function ShortTermStaysPage() {
   }, [q, regionId, stayType, bookingMode, durationPackage, preferredDate, checkInTime, maxPrice, guests, sortBy]);
 
   useEffect(() => {
-    loadStays();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      if (!controller.signal.aborted) {
+        loadStays();
+      }
+    }, 280);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, [loadStays]);
 
   const isAdmin = ["super_admin", "admin"].includes(user?.role || "");

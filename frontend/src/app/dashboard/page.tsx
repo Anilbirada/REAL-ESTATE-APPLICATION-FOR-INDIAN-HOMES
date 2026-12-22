@@ -5,28 +5,31 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette, Settings, Sparkles, BedDouble, Bookmark, ShieldCheck,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
-import ThemeSwitcher from "@/components/ThemeSwitcher";
-import SiteSettingsTab from "@/components/dashboard/SiteSettingsTab";
-import ProfileSecurityTab from "@/components/dashboard/ProfileSecurityTab";
-import AdminAnalyticsTab from "@/components/dashboard/AdminAnalyticsTab";
-import CrmTab from "@/components/dashboard/CrmTab";
-import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab";
-import PropertyPostingManagementTab from "@/components/dashboard/PropertyPostingManagementTab";
-import LocationManagementTab from "@/components/dashboard/LocationManagementTab";
-import AdvertisementsTab from "@/components/dashboard/AdvertisementsTab";
-import ShortTermStayAdminTab from "@/components/dashboard/ShortTermStayAdminTab";
-import PromoCampaignsTab from "@/components/dashboard/PromoCampaignsTab";
-import { SavedSearchesTab, VerificationTab } from "@/components/dashboard/EnterpriseUserTabs";
-import {
-  SiteVisitsTab,
-  BookingsFinanceTab,
-  RentalsTab,
-  DocumentsTab,
-  WishlistTab,
-  NotificationsTab,
-  AdminUsersTab,
-} from "@/components/dashboard/OperationsTabs";
+
+const TabLoader = () => <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />;
+
+const ThemeSwitcher = dynamic(() => import("@/components/ThemeSwitcher"), { loading: TabLoader });
+const SiteSettingsTab = dynamic(() => import("@/components/dashboard/SiteSettingsTab"), { loading: TabLoader });
+const ProfileSecurityTab = dynamic(() => import("@/components/dashboard/ProfileSecurityTab"), { loading: TabLoader });
+const AdminAnalyticsTab = dynamic(() => import("@/components/dashboard/AdminAnalyticsTab"), { loading: TabLoader });
+const CrmTab = dynamic(() => import("@/components/dashboard/CrmTab"), { loading: TabLoader });
+const PropertyManagementTab = dynamic(() => import("@/components/dashboard/PropertyManagementTab"), { loading: TabLoader });
+const PropertyPostingManagementTab = dynamic(() => import("@/components/dashboard/PropertyPostingManagementTab"), { loading: TabLoader });
+const LocationManagementTab = dynamic(() => import("@/components/dashboard/LocationManagementTab"), { loading: TabLoader });
+const AdvertisementsTab = dynamic(() => import("@/components/dashboard/AdvertisementsTab"), { loading: TabLoader });
+const ShortTermStayAdminTab = dynamic(() => import("@/components/dashboard/ShortTermStayAdminTab"), { loading: TabLoader });
+const PromoCampaignsTab = dynamic(() => import("@/components/dashboard/PromoCampaignsTab"), { loading: TabLoader });
+const SavedSearchesTab = dynamic(() => import("@/components/dashboard/EnterpriseUserTabs").then((m) => m.SavedSearchesTab), { loading: TabLoader });
+const VerificationTab = dynamic(() => import("@/components/dashboard/EnterpriseUserTabs").then((m) => m.VerificationTab), { loading: TabLoader });
+const SiteVisitsTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.SiteVisitsTab), { loading: TabLoader });
+const BookingsFinanceTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.BookingsFinanceTab), { loading: TabLoader });
+const RentalsTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.RentalsTab), { loading: TabLoader });
+const DocumentsTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.DocumentsTab), { loading: TabLoader });
+const WishlistTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.WishlistTab), { loading: TabLoader });
+const NotificationsTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.NotificationsTab), { loading: TabLoader });
+const AdminUsersTab = dynamic(() => import("@/components/dashboard/OperationsTabs").then((m) => m.AdminUsersTab), { loading: TabLoader });
 
 function DashboardInner() {
   const { user, loading } = useAuth();
