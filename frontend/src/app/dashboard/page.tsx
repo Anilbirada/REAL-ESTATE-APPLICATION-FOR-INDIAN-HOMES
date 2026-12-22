@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette, Settings,
+  BarChart3, Building2, Users, CalendarCheck, CreditCard, KeyRound, FileText, Heart, Bell, Shield, MapPin, Megaphone, Palette, Settings, Sparkles, BedDouble, Bookmark, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
@@ -15,6 +15,9 @@ import PropertyManagementTab from "@/components/dashboard/PropertyManagementTab"
 import PropertyPostingManagementTab from "@/components/dashboard/PropertyPostingManagementTab";
 import LocationManagementTab from "@/components/dashboard/LocationManagementTab";
 import AdvertisementsTab from "@/components/dashboard/AdvertisementsTab";
+import ShortTermStayAdminTab from "@/components/dashboard/ShortTermStayAdminTab";
+import PromoCampaignsTab from "@/components/dashboard/PromoCampaignsTab";
+import { SavedSearchesTab, VerificationTab } from "@/components/dashboard/EnterpriseUserTabs";
 import {
   SiteVisitsTab,
   BookingsFinanceTab,
@@ -42,7 +45,11 @@ function DashboardInner() {
     ? [
         ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
         ...(isAdmin ? [{ id: "posting_mgmt", label: "Property Posting Mgmt", icon: Building2 }] : []),
+        ...(isAdmin ? [{ id: "short_term_stays", label: "Short-Term Stays Mgmt", icon: BedDouble }] : []),
+        ...(isAdmin ? [{ id: "promo_popups", label: "Promotional Popups", icon: Sparkles }] : []),
         { id: "properties", label: "My Properties", icon: Building2 },
+        { id: "saved_searches", label: "Saved Searches", icon: Bookmark },
+        { id: "verifications", label: "Verifications", icon: ShieldCheck },
         ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
         { id: "visits", label: "Site Visits", icon: CalendarCheck },
         { id: "rentals", label: "Rental Management", icon: KeyRound },
@@ -58,6 +65,8 @@ function DashboardInner() {
       ]
     : [
         { id: "properties", label: "My Properties", icon: Building2 },
+        { id: "saved_searches", label: "Saved Searches", icon: Bookmark },
+        { id: "verifications", label: "Verifications", icon: ShieldCheck },
         { id: "wishlist", label: "My Wishlist", icon: Heart },
         { id: "visits", label: "My Enquiries", icon: CalendarCheck },
         { id: "notifications", label: "Notifications", icon: Bell },
@@ -128,7 +137,11 @@ function DashboardInner() {
           <section className="lg:col-span-9">
             {activeTab === "analytics" && <AdminAnalyticsTab />}
             {activeTab === "posting_mgmt" && isAdmin && <PropertyPostingManagementTab />}
+            {activeTab === "short_term_stays" && isAdmin && <ShortTermStayAdminTab />}
+            {activeTab === "promo_popups" && isAdmin && <PromoCampaignsTab />}
             {activeTab === "properties" && <PropertyManagementTab />}
+            {activeTab === "saved_searches" && <SavedSearchesTab />}
+            {activeTab === "verifications" && <VerificationTab isAdmin={isAdmin} />}
             {activeTab === "crm" && <CrmTab />}
             {activeTab === "visits" && <SiteVisitsTab />}
             {activeTab === "bookings" && <BookingsFinanceTab />}

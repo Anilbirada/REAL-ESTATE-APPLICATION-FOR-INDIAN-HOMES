@@ -38,11 +38,40 @@ export default function ShortTermStaysPage() {
   const [regionId, setRegionId] = useState("");
   const [stayType, setStayType] = useState("");
   const [bookingMode, setBookingMode] = useState<"hourly" | "daily">("hourly");
+  const [durationPackage, setDurationPackage] = useState("");
+  const [availableDurations, setAvailableDurations] = useState<string[]>([]);
+  const [preferredDate, setPreferredDate] = useState("");
+  const [checkInTime, setCheckInTime] = useState("10:00");
+  const [maxPrice, setMaxPrice] = useState("");
   const [guests, setGuests] = useState("2");
   const [sortBy, setSortBy] = useState("featured");
 
   useEffect(() => {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
+    // Track promotional popup landing_visit if navigated from a promo campaign
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const cid = params.get("promo_campaign");
+      if (cid && /^\d+$/.test(cid)) {
+        window.localStorage.setItem("ih_active_promo_campaign_id", cid);
+        let vid = window.localStorage.getItem("ih_visitor_id");
+        if (!vid) {
+          vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+          window.localStorage.setItem("ih_visitor_id", vid);
+        }
+        apiFetch(`/promo-popups/${cid}/events`, {
+          method: "POST",
+          body: JSON.stringify({
+            event_type: "landing_visit",
+            visitor_id: vid,
+            page_path: "/short-term-stays",
+            dedup_key: `${cid}:${vid}:landing_visit:${new Date().toISOString().slice(0, 10)}`,
+          }),
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
   }, []);
 
   const loadStays = useCallback(async () => {
@@ -53,17 +82,32 @@ export default function ShortTermStaysPage() {
       if (regionId) qs.set("region_id", regionId);
       if (stayType) qs.set("stay_type", stayType);
       qs.set("booking_mode", bookingMode);
+      if (durationPackage) qs.set("duration_package", durationPackage);
+      if (maxPrice) qs.set("max_price", maxPrice);
       if (guests) qs.set("guests", guests);
+      if (preferredDate) {
+        const start = new Date(`${preferredDate}T${checkInTime || "10:00"}:00`);
+        if (!isNaN(start.getTime())) {
+          const hrs = bookingMode === "hourly" ? 4 : 24;
+          const end = new Date(start.getTime() + hrs * 3600 * 1000);
+          qs.set("check_in_at", start.toISOString());
+          qs.set("check_out_at", end.toISOString());
+          qs.set("only_available", "true");
+        }
+      }
       qs.set("sort_by", sortBy);
       const res = await apiFetch(`/short-term-stays?${qs.toString()}`);
       setStays(res?.items || []);
       setTotal(res?.total || 0);
+      if (Array.isArray(res?.available_durations)) {
+        setAvailableDurations(res.available_durations);
+      }
     } catch {
       setStays([]);
     } finally {
       setLoading(false);
     }
-  }, [q, regionId, stayType, bookingMode, guests, sortBy]);
+  }, [q, regionId, stayType, bookingMode, durationPackage, preferredDate, checkInTime, maxPrice, guests, sortBy]);
 
   useEffect(() => {
     loadStays();
@@ -160,6 +204,54 @@ export default function ShortTermStaysPage() {
                 >
                   Daily
                 </button>
+              </div>
+            </div>
+
+            {/* Row 2: Preferred Date, Check-in Time, Duration Package (DB-backed), Max Budget */}
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[var(--color-text-muted)] mb-1">Preferred Date</label>
+                <input
+                  type="date"
+                  value={preferredDate}
+                  onChange={(e) => setPreferredDate(e.target.value)}
+                  className="input-premium text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[var(--color-text-muted)] mb-1">Check-in Time</label>
+                <input
+                  type="time"
+                  value={checkInTime}
+                  onChange={(e) => setCheckInTime(e.target.value)}
+                  className="input-premium text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[var(--color-text-muted)] mb-1">Duration Package</label>
+                <select
+                  value={durationPackage}
+                  onChange={(e) => setDurationPackage(e.target.value)}
+                  className="input-premium text-xs"
+                >
+                  <option value="">All Available Durations</option>
+                  {availableDurations.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[var(--color-text-muted)] mb-1">
+                  Max Budget ({bookingMode === "hourly" ? "₹/hr" : "₹/day"})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(e.target.value)}
+                  placeholder={bookingMode === "hourly" ? "e.g. 600" : "e.g. 3500"}
+                  className="input-premium text-xs"
+                />
               </div>
             </div>
           </div>

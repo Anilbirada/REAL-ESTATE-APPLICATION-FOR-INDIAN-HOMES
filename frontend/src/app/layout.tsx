@@ -4,9 +4,11 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { SiteConfigProvider } from "@/context/SiteConfigContext";
+import { LanguageProvider } from "@/context/LanguageContext";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import ShortTermStayPromoPopup from "@/components/promo/ShortTermStayPromoPopup";
 
 export const metadata: Metadata = {
   title: {
@@ -45,14 +47,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif" }}
       >
         <ThemeProvider>
-          <SiteConfigProvider>
-            <AuthProvider>
-              <Navbar />
-              <main className="flex-1 pb-16 lg:pb-0">{children}</main>
-              <Footer />
-              <MobileBottomNav />
-            </AuthProvider>
-          </SiteConfigProvider>
+          <LanguageProvider>
+            <SiteConfigProvider>
+              <AuthProvider>
+                <Navbar />
+                <main className="flex-1 pb-16 lg:pb-0">{children}</main>
+                <Footer />
+                <MobileBottomNav />
+                <ShortTermStayPromoPopup />
+              </AuthProvider>
+            </SiteConfigProvider>
+          </LanguageProvider>
         </ThemeProvider>
       </body>
     </html>

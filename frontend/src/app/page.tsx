@@ -17,6 +17,8 @@ import CategoryBrowseSection from "@/components/home/CategoryBrowseSection";
 import BengaluruLocationsSection from "@/components/home/BengaluruLocationsSection";
 import ShortTermStaysSection from "@/components/home/ShortTermStaysSection";
 import ListPropertyCTA from "@/components/home/ListPropertyCTA";
+import AiPropertySearchBar from "@/components/home/AiPropertySearchBar";
+import SmartRecommendationsSection from "@/components/home/SmartRecommendationsSection";
 
 export default function HomePage() {
   const { config } = useSiteConfig();
@@ -403,6 +405,12 @@ export default function HomePage() {
           </div>
         </section>
       )}
+
+      {/* AI NATURAL-LANGUAGE PROPERTY SEARCH */}
+      <AiPropertySearchBar />
+
+      {/* SMART RECOMMENDATIONS & RECENTLY VIEWED */}
+      <SmartRecommendationsSection />
 
       {/* SHORT-TERM STAYS IN BENGALURU (HOURLY & DAILY) */}
       <ShortTermStaysSection />

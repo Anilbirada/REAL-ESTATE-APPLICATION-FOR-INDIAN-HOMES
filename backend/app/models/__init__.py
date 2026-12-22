@@ -48,6 +48,16 @@ from app.models.short_term_stays import (
     ShortTermBooking,
     ShortTermPaymentEvent,
 )
+from app.models.promo_popups import (
+    StoredMedia,
+    PromoCampaign,
+    PromoCampaignEvent,
+)
+from app.models.enterprise import (
+    SavedSearch,
+    VerificationRequest,
+    PropertyViewHistory,
+)
 
 __all__ = [
     "Role",
@@ -104,4 +114,10 @@ __all__ = [
     "ShortTermRoom",
     "ShortTermBooking",
     "ShortTermPaymentEvent",
+    "StoredMedia",
+    "PromoCampaign",
+    "PromoCampaignEvent",
+    "SavedSearch",
+    "VerificationRequest",
+    "PropertyViewHistory",
 ]

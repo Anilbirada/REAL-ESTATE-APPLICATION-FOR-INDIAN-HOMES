@@ -111,7 +111,16 @@ export default function ShortTermStayDetailPage() {
     setBookingErr("");
     setBookingBusy(true);
     try {
-      const res = await apiFetch("/short-term-stays/bookings", {
+      let promoCampaignId: number | null = null;
+      let visitorId: string | null = null;
+      try {
+        const cid = window.localStorage.getItem("ih_active_promo_campaign_id");
+        if (cid && /^\d+$/.test(cid)) promoCampaignId = Number(cid);
+        visitorId = window.localStorage.getItem("ih_visitor_id");
+      } catch {
+        // ignore
+      }
+      const res = await apiFetch("/short-term-stays/booking-requests", {
         method: "POST",
         auth: true,
         body: JSON.stringify({
@@ -125,11 +134,14 @@ export default function ShortTermStayDetailPage() {
           guest_phone: guestPhone,
           guest_email: guestEmail || null,
           special_requests: specialRequests || null,
+          promo_campaign_id: promoCampaignId,
+          visitor_id: visitorId,
         }),
       });
-      setPendingOrder(res);
+      setConfirmedBooking(res.booking);
+      setPendingOrder(null);
     } catch (err: any) {
-      setBookingErr(err?.message || "Could not create booking");
+      setBookingErr(err?.message || "Could not submit booking request");
     } finally {
       setBookingBusy(false);
     }
@@ -443,17 +455,27 @@ export default function ShortTermStayDetailPage() {
                         <span className="font-semibold">₹{Math.round(pricing.tax_amount_inr).toLocaleString("en-IN")}</span>
                       </div>
                       <div className="flex justify-between border-t pt-2 text-sm font-extrabold" style={{ borderColor: "var(--color-border)" }}>
-                        <span>Total Payable</span>
+                        <span>Estimated Total</span>
                         <span className="text-[var(--color-primary)]">₹{Math.round(pricing.total_amount_inr).toLocaleString("en-IN")}</span>
                       </div>
+                      {stay.security_deposit_inr > 0 && (
+                        <p className="text-[11px] text-[var(--color-text-muted)]">
+                          Refundable Security Deposit: ₹{Math.round(stay.security_deposit_inr).toLocaleString("en-IN")} (payable at check-in)
+                        </p>
+                      )}
+                      {stay.cancellation_policy && (
+                        <p className="text-[11px] text-[var(--color-text-muted)]">
+                          Policy: {stay.cancellation_policy}
+                        </p>
+                      )}
                     </div>
                   )}
 
                   {!user ? (
                     <div className="rounded-xl border p-4 text-center space-y-2" style={{ borderColor: "var(--color-border)" }}>
-                      <p className="text-xs font-bold">Sign in with Mobile OTP to reserve this stay.</p>
+                      <p className="text-xs font-bold">Verify your mobile number via Login / OTP to submit a booking request.</p>
                       <Link href={`/login?next=/short-term-stays/${stay.slug}`} className="btn-gradient-primary w-full justify-center text-xs">
-                        Login to Book
+                        Verify Mobile &amp; Request Booking
                       </Link>
                     </div>
                   ) : (
@@ -471,8 +493,11 @@ export default function ShortTermStayDetailPage() {
                         disabled={bookingBusy || !pricing || !pricing.available}
                         className="btn-gradient-primary w-full justify-center disabled:opacity-50"
                       >
-                        {bookingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Reserve & Proceed to Payment"}
+                        {bookingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Submit Booking Request (No Upfront Payment)"}
                       </button>
+                      <p className="text-center text-[11px] text-[var(--color-text-muted)]">
+                        Status will be <strong>Awaiting Confirmation</strong> until verified by our hospitality team.
+                      </p>
                     </>
                   )}
                 </form>

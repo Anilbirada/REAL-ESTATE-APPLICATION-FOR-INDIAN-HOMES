@@ -9,6 +9,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage, AppLang } from "@/context/LanguageContext";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -83,6 +84,7 @@ export default function Navbar() {
   const { user, wishlistIds, unreadNotifications, logout } = useAuth();
   const { theme } = useTheme();
   const { config } = useSiteConfig();
+  const { lang, setLang } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
@@ -124,6 +126,23 @@ export default function Navbar() {
         </Suspense>
 
         <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
+          {/* Compact Multilingual Selector (EN / KN / HI) */}
+          <select
+            aria-label="Select Language"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as AppLang)}
+            className="rounded-xl border px-2 py-1.5 text-[11px] font-bold"
+            style={{
+              borderColor: "var(--color-nav-border)",
+              backgroundColor: "var(--color-nav-chip-bg)",
+              color: "var(--color-nav-text)",
+            }}
+          >
+            <option value="en" className="text-slate-900">EN</option>
+            <option value="kn" className="text-slate-900">ಕನ್ನಡ</option>
+            <option value="hi" className="text-slate-900">हिन्दी</option>
+          </select>
+
           <Link
             href="/dashboard?tab=wishlist"
             title="Wishlist"

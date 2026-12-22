@@ -63,6 +63,10 @@ class Property(Base):
     reports_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    renewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    quality_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    quality_flags_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Location
     state_id: Mapped[Optional[int]] = mapped_column(ForeignKey("states.id"), nullable=True, index=True)

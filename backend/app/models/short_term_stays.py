@@ -39,7 +39,11 @@ class ShortTermStay(Base):
     daily_rate_inr: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False, index=True)
     min_hours: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     cleaning_fee_inr: Mapped[float] = mapped_column(Numeric(10, 2), default=350, nullable=False)
+    security_deposit_inr: Mapped[float] = mapped_column(Numeric(10, 2), default=0, nullable=False)
     tax_rate_pct: Mapped[float] = mapped_column(Float, default=12.0, nullable=False)
+    supported_durations_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    cancellation_policy: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    bathroom_info: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     # Capacity & Specs
     max_guests: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
@@ -90,6 +94,9 @@ class ShortTermRoom(Base):
     total_units: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     amenities_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    supported_durations_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    images_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    bathroom_info: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     stay: Mapped["ShortTermStay"] = relationship(back_populates="rooms")
@@ -121,8 +128,13 @@ class ShortTermBooking(Base):
     guest_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     special_requests: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
-    status: Mapped[str] = mapped_column(String(30), default="pending_payment", nullable=False, index=True)
-    # pending_payment, confirmed, checked_in, completed, cancelled, refunded
+    status: Mapped[str] = mapped_column(String(30), default="awaiting_confirmation", nullable=False, index=True)
+    # request_submitted, awaiting_confirmation, pending_payment, confirmed, rejected, checked_in, completed, cancelled, refunded
+    booking_flow: Mapped[str] = mapped_column(String(20), default="request", nullable=False)  # request, instant
+    promo_campaign_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    visitor_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    rejected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     payment_status: Mapped[str] = mapped_column(String(30), default="unpaid", nullable=False, index=True)
     payment_provider: Mapped[str] = mapped_column(String(40), default="razorpay_test", nullable=False)
     razorpay_order_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)

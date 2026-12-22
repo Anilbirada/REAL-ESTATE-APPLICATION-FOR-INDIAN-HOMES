@@ -9,7 +9,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -78,10 +78,32 @@ def _ensure_schema_columns() -> None:
             ("created_by_user_id", "INTEGER"),
             ("listing_contact_user_id", "INTEGER"),
             ("listing_contact_type", "VARCHAR(20) NOT NULL DEFAULT 'owner'"),
+            ("expires_at", ts_type),
+            ("renewed_at", ts_type),
+            ("quality_score", "INTEGER"),
+            ("quality_flags_json", "TEXT"),
         ],
         "property_images": [
             ("mime_type", "VARCHAR(80)"),
             ("image_data", blob_type),
+        ],
+        "short_term_stays": [
+            ("security_deposit_inr", "NUMERIC(10, 2) NOT NULL DEFAULT 0"),
+            ("supported_durations_json", "TEXT"),
+            ("cancellation_policy", "TEXT"),
+            ("bathroom_info", "VARCHAR(255)"),
+        ],
+        "short_term_rooms": [
+            ("supported_durations_json", "TEXT"),
+            ("images_json", "TEXT"),
+            ("bathroom_info", "VARCHAR(255)"),
+        ],
+        "short_term_bookings": [
+            ("booking_flow", "VARCHAR(20) NOT NULL DEFAULT 'request'"),
+            ("promo_campaign_id", "INTEGER"),
+            ("visitor_id", "VARCHAR(80)"),
+            ("admin_notes", "TEXT"),
+            ("rejected_at", ts_type),
         ],
     }
 
@@ -137,8 +159,14 @@ def _bootstrap_vercel_db() -> None:
                 from app.db.bengaluru_seed import seed_bengaluru_ecosystem
                 seed_bengaluru_ecosystem(db)
 
-            from app.db.short_term_stay_seed import seed_short_term_stays
-            seed_short_term_stays(db)
+            # Approved rule: never auto-seed demo stays in production; keep initial promo campaign as DRAFT/DISABLED
+            is_prod_env = settings.is_production or os.environ.get("VERCEL_ENV") == "production"
+            if not is_prod_env:
+                from app.db.short_term_stay_seed import seed_short_term_stays
+                seed_short_term_stays(db)
+
+            from app.api.v1.promo_popups import ensure_default_draft_campaign
+            ensure_default_draft_campaign(db)
 
             # Optional operator bootstrap for the very first Super Admin (OTP-only, no password)
             if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
@@ -245,6 +273,43 @@ def serve_property_image(filename: str):
     raise HTTPException(status_code=404, detail="Image not found")
 
 
+@app.get("/uploads/{category}/{filename}", tags=["Media"])
+def serve_stored_media(category: str, filename: str):
+    if category not in ("promo", "stays"):
+        raise HTTPException(status_code=404, detail="Not found")
+    safe_name = Path(filename).name
+    disk_file = upload_path / category / safe_name
+    if disk_file.is_file():
+        ext = disk_file.suffix.lower()
+        media_type = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".avif": "image/avif",
+        }.get(ext, "application/octet-stream")
+        return Response(
+            content=disk_file.read_bytes(),
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+    from app.models.promo_popups import StoredMedia
+    with SessionLocal() as db:
+        rec = db.scalar(
+            select(StoredMedia).where(
+                StoredMedia.filename == safe_name,
+                StoredMedia.is_private.is_(False),
+            )
+        )
+        if rec and rec.image_data:
+            return Response(
+                content=rec.image_data,
+                media_type=rec.mime_type or "image/jpeg",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+    raise HTTPException(status_code=404, detail="Image not found")
+
+
 app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
 
 api_prefix = settings.API_V1_PREFIX
@@ -252,6 +317,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(otp.router, prefix=prefix)
     app.include_router(auth.router, prefix=prefix)
     app.include_router(locations.router, prefix=prefix)
+    app.include_router(enterprise.router, prefix=prefix)
     app.include_router(properties.router, prefix=prefix)
     app.include_router(crm.router, prefix=prefix)
     app.include_router(bookings.router, prefix=prefix)
@@ -261,6 +327,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(admin.router, prefix=prefix)
     app.include_router(ads.router, prefix=prefix)
     app.include_router(short_term_stays.router, prefix=prefix)
+    app.include_router(promo_popups.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])

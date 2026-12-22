@@ -16,9 +16,10 @@ import json
 import math
 import re
 import uuid
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.orm import Session
@@ -32,15 +33,18 @@ from app.core.deps import (
     STAFF_ROLES,
     rate_limit,
 )
+from app.core.security import normalize_phone
 from app.db.session import get_db
+from app.models.auth_otp import OtpChallenge
 from app.models.locations import City, Region, Location
+from app.models.promo_popups import StoredMedia
 from app.models.short_term_stays import (
     ShortTermStay,
     ShortTermRoom,
     ShortTermBooking,
     ShortTermPaymentEvent,
 )
-from app.models.users import User
+from app.models.users import User, Role
 from app.services.audit import log_audit, send_notification
 
 router = APIRouter(tags=["Short-Term Stays"])
@@ -133,6 +137,40 @@ class AdminStayModerateRequest(BaseModel):
     reason: Optional[str] = None
 
 
+class BookingRequestCreate(BaseModel):
+    stay_id: int
+    room_id: Optional[int] = None
+    booking_mode: str = Field(pattern="^(hourly|daily)$")
+    check_in_at: datetime
+    check_out_at: datetime
+    guests_count: int = Field(default=1, ge=1, le=20)
+    guest_name: str = Field(min_length=2, max_length=150)
+    guest_phone: str = Field(min_length=8, max_length=30)
+    guest_email: Optional[str] = Field(default=None, max_length=255)
+    special_requests: Optional[str] = Field(default=None, max_length=1000)
+    promo_campaign_id: Optional[int] = None
+    visitor_id: Optional[str] = Field(default=None, max_length=80)
+    otp_challenge_id: Optional[int] = None
+
+
+class AdminBookingStatusUpdate(BaseModel):
+    action: str = Field(pattern="^(confirm|reject|cancel|complete)$")
+    admin_notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class AdminRoomUpdate(BaseModel):
+    room_name: Optional[str] = Field(default=None, min_length=2, max_length=150)
+    room_type: Optional[str] = Field(default=None, max_length=60)
+    max_guests: Optional[int] = Field(default=None, ge=1, le=20)
+    hourly_rate_inr: Optional[float] = Field(default=None, gt=0)
+    daily_rate_inr: Optional[float] = Field(default=None, gt=0)
+    total_units: Optional[int] = Field(default=None, ge=1, le=50)
+    is_active: Optional[bool] = None
+    supported_durations: Optional[list[str]] = None
+    bathroom_info: Optional[str] = Field(default=None, max_length=255)
+    images: Optional[list[str]] = None
+
+
 # ==============================================================================
 # Helpers
 # ==============================================================================
@@ -168,6 +206,9 @@ def _serialize_room(room: ShortTermRoom) -> dict:
         "daily_rate_inr": float(room.daily_rate_inr),
         "total_units": room.total_units,
         "is_active": room.is_active,
+        "supported_durations": _parse_json_list(room.supported_durations_json),
+        "images": _parse_json_list(room.images_json),
+        "bathroom_info": room.bathroom_info,
     }
 
 
@@ -193,7 +234,11 @@ def _serialize_stay(stay: ShortTermStay, include_details: bool = False) -> dict:
         "daily_rate_inr": float(stay.daily_rate_inr),
         "min_hours": stay.min_hours,
         "cleaning_fee_inr": float(stay.cleaning_fee_inr),
+        "security_deposit_inr": float(stay.security_deposit_inr or 0),
         "tax_rate_pct": stay.tax_rate_pct,
+        "supported_durations": _parse_json_list(stay.supported_durations_json) or ["3 Hours", "6 Hours", "8 Hours", "12 Hours", "Full Day", "Overnight"],
+        "cancellation_policy": stay.cancellation_policy or "Free cancellation up to 6 hours before check-in.",
+        "bathroom_info": stay.bathroom_info or f"{stay.bathrooms} Attached Modern Bathroom(s)",
         "max_guests": stay.max_guests,
         "bedrooms": stay.bedrooms,
         "bathrooms": stay.bathrooms,
@@ -246,6 +291,9 @@ def _serialize_booking(b: ShortTermBooking, include_guest_contact: bool = False)
         "tax_amount_inr": float(b.tax_amount_inr),
         "total_amount_inr": float(b.total_amount_inr),
         "status": b.status,
+        "booking_flow": b.booking_flow,
+        "promo_campaign_id": b.promo_campaign_id,
+        "admin_notes": b.admin_notes,
         "payment_status": b.payment_status,
         "payment_provider": b.payment_provider,
         "razorpay_order_id": b.razorpay_order_id,
@@ -354,13 +402,18 @@ def list_short_term_stays(
     q: Optional[str] = None,
     region_id: Optional[int] = None,
     region_slug: Optional[str] = None,
+    location_id: Optional[int] = None,
     locality: Optional[str] = None,
     stay_type: Optional[str] = None,
     booking_mode: Optional[str] = None,
+    duration_package: Optional[str] = None,
+    check_in_at: Optional[datetime] = None,
+    check_out_at: Optional[datetime] = None,
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
     guests: Optional[int] = None,
     featured: Optional[bool] = None,
+    only_available: bool = False,
     sort_by: str = Query(default="featured", pattern="^(featured|price_asc|price_desc|rating|newest)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=50),
@@ -371,6 +424,8 @@ def list_short_term_stays(
         ShortTermStay.city_name == "Bengaluru",
         ShortTermStay.status == "published",
     )
+    if settings.is_production:
+        stmt = stmt.where(ShortTermStay.is_demo.is_(False))
     if q and q.strip():
         term = f"%{q.strip()}%"
         stmt = stmt.where(
@@ -388,6 +443,8 @@ def list_short_term_stays(
         reg = db.scalar(select(Region).where(Region.slug == region_slug.lower()))
         if reg:
             stmt = stmt.where(ShortTermStay.region_id == reg.id)
+    if location_id is not None:
+        stmt = stmt.where(ShortTermStay.location_id == location_id)
     if locality and locality.strip():
         stmt = stmt.where(ShortTermStay.locality.ilike(f"%{locality.strip()}%"))
     if stay_type:
@@ -403,7 +460,6 @@ def list_short_term_stays(
     if max_price is not None:
         stmt = stmt.where(rate_col <= max_price)
 
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     if sort_by == "price_asc":
         stmt = stmt.order_by(rate_col.asc())
     elif sort_by == "price_desc":
@@ -415,19 +471,209 @@ def list_short_term_stays(
     else:
         stmt = stmt.order_by(ShortTermStay.is_featured.desc(), ShortTermStay.rating.desc())
 
-    items = db.scalars(stmt.offset((page - 1) * page_size).limit(page_size)).all()
+    all_matching = db.scalars(stmt).all()
+
+    # Optional duration package & real-time window availability filter
+    ci = _to_utc(check_in_at) if check_in_at else None
+    co = _to_utc(check_out_at) if check_out_at else None
+    filtered_items = []
+    available_durations_set: set[str] = set()
+
+    for stay in all_matching:
+        s_dict = _serialize_stay(stay)
+        for dur in s_dict["supported_durations"]:
+            available_durations_set.add(dur)
+        if duration_package and duration_package not in s_dict["supported_durations"]:
+            continue
+        if ci and co and co > ci:
+            avail_units_total = 0
+            for r in stay.rooms:
+                if not r.is_active:
+                    continue
+                if guests and r.max_guests < guests:
+                    continue
+                ov = _count_overlapping_bookings(db, room_id=r.id, check_in=ci, check_out=co)
+                avail_units_total += max(0, r.total_units - ov)
+            s_dict["available_for_slot"] = avail_units_total > 0
+            s_dict["available_units_for_slot"] = avail_units_total
+            if only_available and avail_units_total <= 0:
+                continue
+        else:
+            s_dict["available_for_slot"] = any(r.is_active and r.total_units > 0 for r in stay.rooms)
+            s_dict["available_units_for_slot"] = sum(r.total_units for r in stay.rooms if r.is_active)
+        filtered_items.append(s_dict)
+
+    total = len(filtered_items)
+    start_idx = (page - 1) * page_size
+    paged_items = filtered_items[start_idx : start_idx + page_size]
+
     return {
-        "items": [_serialize_stay(s) for s in items],
+        "items": paged_items,
         "total": total,
         "page": page,
         "page_size": page_size,
         "total_pages": max(1, (total + page_size - 1) // page_size),
+        "available_durations": sorted(available_durations_set),
     }
 
 
 # ==============================================================================
 # CUSTOMER BOOKINGS (placed before /{id_or_slug} so routes never shadow)
 # ==============================================================================
+@router.post(
+    "/short-term-stays/booking-requests",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit(10, 60))],
+)
+def create_short_term_booking_request(
+    payload: BookingRequestCreate,
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    """
+    Approved Short-Term Stay Booking Request workflow (Manual Confirmation, no mandatory Razorpay):
+    - Logged-in verified users reuse their verified account.
+    - Guest users must verify their mobile via real SMS OTP (OtpChallenge verified_at != None).
+    - Status becomes 'awaiting_confirmation'; does NOT permanently block room until admin confirms.
+    - Still rejects slots that are already fully confirmed.
+    """
+    actor_user = current_user
+    if not actor_user:
+        norm_phone = normalize_phone(payload.guest_phone, "+91")
+        if not norm_phone:
+            raise HTTPException(status_code=400, detail="Valid 10-digit Indian mobile number is required.")
+        if not payload.otp_challenge_id:
+            raise HTTPException(
+                status_code=401,
+                detail="Please sign in or verify your mobile number via OTP to submit a booking request.",
+            )
+        challenge = db.get(OtpChallenge, payload.otp_challenge_id)
+        if (
+            not challenge
+            or challenge.status != "verified"
+            or not challenge.verified_at
+            or challenge.normalized_mobile != norm_phone
+        ):
+            raise HTTPException(status_code=401, detail="Valid verified mobile OTP is required.")
+
+        # Attach or create guest customer account for verified mobile
+        actor_user = db.scalar(
+            select(User).where((User.normalized_mobile == norm_phone) | (User.phone == norm_phone))
+        )
+        if not actor_user:
+            buyer_role = db.scalar(select(Role).where(Role.name == "buyer"))
+            actor_user = User(
+                full_name=payload.guest_name.strip(),
+                phone=norm_phone,
+                normalized_mobile=norm_phone,
+                role_id=buyer_role.id if buyer_role else 1,
+                is_active=True,
+                is_verified=True,
+                mobile_verified=True,
+                account_status="active",
+            )
+            db.add(actor_user)
+            db.flush()
+
+    stay = db.scalar(
+        select(ShortTermStay).where(
+            ShortTermStay.id == payload.stay_id,
+            ShortTermStay.deleted_at.is_(None),
+            ShortTermStay.status == "published",
+        )
+    )
+    if not stay:
+        raise HTTPException(status_code=404, detail="Short-term stay not found or unavailable.")
+
+    room = None
+    if payload.room_id:
+        room = db.scalar(
+            select(ShortTermRoom).where(
+                ShortTermRoom.id == payload.room_id,
+                ShortTermRoom.stay_id == stay.id,
+                ShortTermRoom.is_active.is_(True),
+            )
+        )
+    elif stay.rooms:
+        room = next((r for r in stay.rooms if r.is_active), None)
+    if not room:
+        raise HTTPException(status_code=400, detail="No active room found for this stay.")
+
+    if payload.guests_count > room.max_guests:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Selected room '{room.room_name}' allows a maximum of {room.max_guests} guests.",
+        )
+
+    ci = _to_utc(payload.check_in_at)
+    co = _to_utc(payload.check_out_at)
+    pricing = _compute_pricing(stay, room, payload.booking_mode, ci, co)
+
+    # Check if room is already fully booked by CONFIRMED bookings
+    confirmed_overlap = _count_overlapping_bookings(db, room_id=room.id, check_in=ci, check_out=co)
+    if confirmed_overlap >= room.total_units:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Selected room is already confirmed for this time slot. Please choose another slot or room.",
+        )
+
+    booking = ShortTermBooking(
+        booking_code=f"IH-REQ-{uuid.uuid4().hex[:6].upper()}",
+        stay_id=stay.id,
+        room_id=room.id,
+        customer_user_id=actor_user.id,
+        booking_mode=payload.booking_mode,
+        check_in_at=ci,
+        check_out_at=co,
+        duration_hours=pricing["duration_hours"],
+        duration_days=pricing["duration_days"],
+        guests_count=payload.guests_count,
+        base_amount_inr=pricing["base_amount_inr"],
+        cleaning_fee_inr=pricing["cleaning_fee_inr"],
+        tax_amount_inr=pricing["tax_amount_inr"],
+        total_amount_inr=pricing["total_amount_inr"],
+        guest_name=payload.guest_name.strip(),
+        guest_phone=payload.guest_phone.strip(),
+        guest_email=payload.guest_email.strip() if payload.guest_email else None,
+        special_requests=payload.special_requests,
+        status="awaiting_confirmation",
+        booking_flow="request",
+        promo_campaign_id=payload.promo_campaign_id,
+        visitor_id=payload.visitor_id,
+        payment_status="unpaid",
+        payment_provider="manual_request",
+    )
+    db.add(booking)
+    db.flush()
+
+    send_notification(
+        db,
+        user_id=actor_user.id,
+        event_type="short_term_stay",
+        title="Short-Term Stay Request Submitted",
+        message=f"Your booking request {booking.booking_code} for {stay.title} ({room.room_name}) is Awaiting Confirmation.",
+        action_url="/my-bookings",
+    )
+    log_audit(
+        db,
+        user_id=actor_user.id,
+        action="short_term_booking.request_submit",
+        entity_type="short_term_booking",
+        entity_id=booking.id,
+        details=f"Request {booking.booking_code} submitted for {stay.stay_code} (promo_campaign={payload.promo_campaign_id})",
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    db.refresh(booking)
+
+    return {
+        "booking": _serialize_booking(booking, include_guest_contact=True),
+        "status_label": "Awaiting Confirmation",
+        "message": "Booking request submitted. Our hospitality team will verify availability and confirm shortly.",
+    }
+
+
 @router.get("/short-term-stays/my-bookings")
 def my_short_term_bookings(
     current_user: User = Depends(get_current_user),
@@ -895,13 +1141,37 @@ def admin_short_term_stays_dashboard(
         "published_stays": sum(1 for s in stays if s.status == "published"),
         "pending_stays": sum(1 for s in stays if s.status == "pending_approval"),
         "suspended_stays": sum(1 for s in stays if s.status == "suspended"),
+        "total_rooms": sum(len(s.rooms) for s in stays),
+        "active_rooms": sum(sum(1 for r in s.rooms if r.is_active) for s in stays),
         "total_bookings": len(bookings),
+        "awaiting_confirmation": sum(1 for b in bookings if b.status in ("awaiting_confirmation", "request_submitted")),
         "confirmed_bookings": sum(1 for b in bookings if b.status == "confirmed"),
+        "rejected_bookings": sum(1 for b in bookings if b.status == "rejected"),
         "cancelled_bookings": sum(1 for b in bookings if b.status == "cancelled"),
+        "completed_bookings": sum(1 for b in bookings if b.status == "completed"),
         "hourly_bookings": sum(1 for b in bookings if b.booking_mode == "hourly"),
         "daily_bookings": sum(1 for b in bookings if b.booking_mode == "daily"),
         "total_revenue_inr": round(total_revenue, 2),
     }
+
+    serialized_bookings = []
+    for b in bookings:
+        item = _serialize_booking(b, include_guest_contact=True)
+        if b.status in ("awaiting_confirmation", "request_submitted"):
+            pending_ov = db.scalar(
+                select(func.count(ShortTermBooking.id)).where(
+                    ShortTermBooking.room_id == b.room_id,
+                    ShortTermBooking.id != b.id,
+                    ShortTermBooking.status.in_(["awaiting_confirmation", "request_submitted"]),
+                    ShortTermBooking.check_in_at < b.check_out_at,
+                    ShortTermBooking.check_out_at > b.check_in_at,
+                )
+            ) or 0
+            item["overlapping_pending_count"] = int(pending_ov)
+        else:
+            item["overlapping_pending_count"] = 0
+        serialized_bookings.append(item)
+
     log_audit(
         db,
         user_id=current_user.id,
@@ -913,8 +1183,256 @@ def admin_short_term_stays_dashboard(
     return {
         "stats": stats,
         "stays": [_serialize_stay(s, include_details=True) for s in stays],
-        "bookings": [_serialize_booking(b, include_guest_contact=True) for b in bookings],
+        "bookings": serialized_bookings,
     }
+
+
+@router.patch("/admin/short-term-stays/bookings/{booking_id}/status")
+def admin_update_booking_status(
+    booking_id: int,
+    payload: AdminBookingStatusUpdate,
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    """Admin confirm / reject / cancel / complete a Short-Term Stay booking request with atomic overlap check."""
+    booking = db.get(ShortTermBooking, booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    room = db.get(ShortTermRoom, booking.room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found.")
+
+    now = datetime.now(timezone.utc)
+    if payload.action == "confirm":
+        if not room.is_active:
+            raise HTTPException(status_code=400, detail="Cannot confirm booking: room is currently disabled.")
+        overlapping = _count_overlapping_bookings(
+            db,
+            room_id=room.id,
+            check_in=_to_utc(booking.check_in_at),
+            check_out=_to_utc(booking.check_out_at),
+            exclude_booking_id=booking.id,
+        )
+        if overlapping >= room.total_units:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Double-booking prevented: room already has confirmed booking(s) for this time slot.",
+            )
+        booking.status = "confirmed"
+        booking.confirmed_at = now
+        notif_title = "Short-Term Stay Confirmed"
+        notif_msg = f"Your booking {booking.booking_code} has been CONFIRMED."
+    elif payload.action == "reject":
+        booking.status = "rejected"
+        booking.rejected_at = now
+        notif_title = "Short-Term Stay Request Declined"
+        notif_msg = f"Your booking request {booking.booking_code} could not be confirmed."
+    elif payload.action == "cancel":
+        booking.status = "cancelled"
+        booking.cancelled_at = now
+        booking.cancellation_reason = payload.admin_notes or "Cancelled by Admin"
+        notif_title = "Short-Term Stay Cancelled"
+        notif_msg = f"Your booking {booking.booking_code} has been cancelled."
+    else:
+        booking.status = "completed"
+        notif_title = "Short-Term Stay Completed"
+        notif_msg = f"Thank you for staying with us ({booking.booking_code})."
+
+    if payload.admin_notes is not None:
+        booking.admin_notes = payload.admin_notes.strip()
+
+    send_notification(
+        db,
+        user_id=booking.customer_user_id,
+        event_type="short_term_stay",
+        title=notif_title,
+        message=notif_msg,
+        action_url="/my-bookings",
+    )
+    log_audit(
+        db,
+        user_id=current_user.id,
+        action=f"admin.short_term_booking.{payload.action}",
+        entity_type="short_term_booking",
+        entity_id=booking.id,
+        details=payload.admin_notes,
+    )
+    db.commit()
+    db.refresh(booking)
+    return _serialize_booking(booking, include_guest_contact=True)
+
+
+@router.post("/admin/short-term-stays", status_code=status.HTTP_201_CREATED)
+def admin_create_short_term_stay(
+    payload: OwnerStayCreateRequest,
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    """Admin-only direct creation of a verified, published Short-Term Stay in Bengaluru."""
+    if payload.city_name.strip().lower() not in ("bengaluru", "bangalore"):
+        raise HTTPException(status_code=400, detail="Short-Term Stays are restricted to Bengaluru only.")
+    region_name = None
+    if payload.region_id:
+        reg = db.get(Region, payload.region_id)
+        region_name = reg.name if reg else None
+    locality_name = payload.locality.strip()
+    pincode_val = payload.pincode.strip()
+    if payload.location_id:
+        loc = db.get(Location, payload.location_id)
+        if loc:
+            locality_name = locality_name or loc.locality
+            pincode_val = pincode_val or (loc.pincode or "560001")
+            if not region_name and loc.region_id:
+                reg = db.get(Region, loc.region_id)
+                region_name = reg.name if reg else None
+
+    stay = ShortTermStay(
+        stay_code=f"IH-STS-{uuid.uuid4().hex[:6].upper()}",
+        slug=_slugify(payload.title),
+        title=payload.title.strip(),
+        description=payload.description.strip(),
+        stay_type=payload.stay_type,
+        state_name="Karnataka",
+        city_name="Bengaluru",
+        region_id=payload.region_id,
+        region_name=region_name,
+        location_id=payload.location_id,
+        locality=locality_name or "Bengaluru",
+        address=payload.address.strip(),
+        pincode=pincode_val or "560001",
+        hourly_rate_inr=payload.hourly_rate_inr,
+        daily_rate_inr=payload.daily_rate_inr,
+        min_hours=payload.min_hours,
+        cleaning_fee_inr=payload.cleaning_fee_inr,
+        max_guests=payload.max_guests,
+        bedrooms=payload.bedrooms,
+        bathrooms=payload.bathrooms,
+        check_in_time=payload.check_in_time,
+        check_out_time=payload.check_out_time,
+        amenities_json=json.dumps(payload.amenities),
+        house_rules=payload.house_rules,
+        images_json=json.dumps(payload.images),
+        primary_image=payload.images[0] if payload.images else None,
+        owner_user_id=current_user.id,
+        status="published",
+        is_verified=True,
+        is_demo=False,
+    )
+    db.add(stay)
+    db.flush()
+
+    rooms_in = payload.rooms or [
+        StayRoomInput(
+            room_name=f"{payload.title[:40]} — Standard Room",
+            room_type="deluxe",
+            max_guests=payload.max_guests,
+            hourly_rate_inr=payload.hourly_rate_inr,
+            daily_rate_inr=payload.daily_rate_inr,
+            total_units=1,
+        )
+    ]
+    for r in rooms_in:
+        db.add(
+            ShortTermRoom(
+                stay_id=stay.id,
+                room_name=r.room_name.strip(),
+                room_type=r.room_type,
+                max_guests=r.max_guests,
+                hourly_rate_inr=r.hourly_rate_inr,
+                daily_rate_inr=r.daily_rate_inr,
+                total_units=r.total_units,
+                is_active=True,
+            )
+        )
+    log_audit(
+        db,
+        user_id=current_user.id,
+        action="admin.short_term_stay.create",
+        entity_type="short_term_stay",
+        entity_id=stay.id,
+        details=f"Admin created stay {stay.stay_code}",
+    )
+    db.commit()
+    db.refresh(stay)
+    return _serialize_stay(stay, include_details=True)
+
+
+@router.put("/admin/short-term-stays/rooms/{room_id}")
+def admin_update_short_term_room(
+    room_id: int,
+    payload: AdminRoomUpdate,
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    room = db.get(ShortTermRoom, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found.")
+    if payload.room_name is not None:
+        room.room_name = payload.room_name.strip()
+    if payload.room_type is not None:
+        room.room_type = payload.room_type
+    if payload.max_guests is not None:
+        room.max_guests = payload.max_guests
+    if payload.hourly_rate_inr is not None:
+        room.hourly_rate_inr = payload.hourly_rate_inr
+    if payload.daily_rate_inr is not None:
+        room.daily_rate_inr = payload.daily_rate_inr
+    if payload.total_units is not None:
+        room.total_units = payload.total_units
+    if payload.is_active is not None:
+        room.is_active = payload.is_active
+    if payload.supported_durations is not None:
+        room.supported_durations_json = json.dumps(payload.supported_durations)
+    if payload.bathroom_info is not None:
+        room.bathroom_info = payload.bathroom_info.strip()
+    if payload.images is not None:
+        room.images_json = json.dumps(payload.images)
+    db.commit()
+    db.refresh(room)
+    return _serialize_room(room)
+
+
+@router.post("/admin/short-term-stays/{stay_id}/upload-image")
+async def admin_upload_stay_image(
+    stay_id: int,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    stay = db.get(ShortTermStay, stay_id)
+    if not stay:
+        raise HTTPException(status_code=404, detail="Short-term stay not found.")
+    data = await file.read()
+    from app.api.v1.promo_popups import _validate_image_bytes
+    ext = _validate_image_bytes(data, file.content_type or "")
+    filename = f"stay_{stay_id}_{uuid.uuid4().hex[:10]}{ext}"
+
+    stay_dir = Path(settings.UPLOAD_DIR) / "stays"
+    stay_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        (stay_dir / filename).write_bytes(data)
+    except Exception:
+        pass
+
+    media = StoredMedia(
+        category="stay",
+        filename=filename,
+        original_filename=(file.filename or filename)[:255],
+        mime_type=file.content_type or "image/jpeg",
+        size_bytes=len(data),
+        image_data=data,
+        is_private=False,
+        uploaded_by_user_id=current_user.id,
+    )
+    db.add(media)
+    url = f"/uploads/stays/{filename}"
+    imgs = _parse_json_list(stay.images_json)
+    imgs.append(url)
+    stay.images_json = json.dumps(imgs)
+    if not stay.primary_image:
+        stay.primary_image = url
+    db.commit()
+    return {"url": url, "images": imgs}
 
 
 @router.post("/admin/short-term-stays/{stay_id}/moderate")
