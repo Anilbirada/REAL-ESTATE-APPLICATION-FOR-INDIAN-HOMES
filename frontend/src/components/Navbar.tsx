@@ -9,7 +9,6 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
-import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 const NAV_LINKS = [
   { href: "/", label: "Home" },
@@ -125,9 +124,6 @@ export default function Navbar() {
         </Suspense>
 
         <div className="hidden shrink-0 items-center gap-1.5 xl:flex">
-          {/* Working 4-Theme Switcher */}
-          <ThemeSwitcher variant="dropdown" />
-
           <Link
             href="/dashboard?tab=wishlist"
             title="Wishlist"
@@ -246,7 +242,6 @@ export default function Navbar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 xl:hidden">
-          <ThemeSwitcher variant="dropdown" />
           <button
             onClick={() => setMobileOpen((o) => !o)}
             className="rounded-xl border p-2"
@@ -282,10 +277,6 @@ export default function Navbar() {
                 {link.label}
               </Link>
             ))}
-
-            <div className="my-2 border-t pt-3" style={{ borderColor: "var(--color-border)" }}>
-              <ThemeSwitcher variant="compact" />
-            </div>
 
             <div className="mt-2 flex flex-col gap-2 border-t pt-3" style={{ borderColor: "var(--color-border)" }}>
               <Link href="/post-property" onClick={() => setMobileOpen(false)} className="btn-gradient-emerald w-full">
