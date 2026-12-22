@@ -170,9 +170,9 @@ def _bootstrap_vercel_db() -> None:
             from app.api.v1.property_management import ensure_default_pm_categories
             ensure_default_pm_categories(db)
 
-            # Optional operator bootstrap for the very first Super Admin (OTP-only, no password)
+            # Optional operator bootstrap for the very first Super Admin (credentials via env secrets only)
             if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
-                from app.core.security import is_valid_indian_mobile, normalize_phone
+                from app.core.security import is_valid_indian_mobile, normalize_phone, hash_password
                 from app.models.users import User, UserProfile
                 if is_valid_indian_mobile(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91"):
                     norm_sa = normalize_phone(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91")
@@ -183,12 +183,17 @@ def _bootstrap_vercel_db() -> None:
                                 (User.normalized_mobile == norm_sa) | (User.phone == norm_sa)
                             )
                         )
+                        pw_hash = (
+                            hash_password(settings.BOOTSTRAP_SUPERADMIN_PASSWORD.strip())
+                            if settings.BOOTSTRAP_SUPERADMIN_PASSWORD.strip()
+                            else None
+                        )
                         if not existing_sa:
                             sa_user = User(
                                 full_name=(settings.BOOTSTRAP_SUPERADMIN_NAME or "Super Admin").strip(),
                                 phone=norm_sa,
                                 normalized_mobile=norm_sa,
-                                password_hash=None,
+                                password_hash=pw_hash,
                                 role_id=sa_role.id,
                                 is_active=True,
                                 is_verified=True,
@@ -198,6 +203,13 @@ def _bootstrap_vercel_db() -> None:
                             db.add(sa_user)
                             db.flush()
                             db.add(UserProfile(user_id=sa_user.id))
+                        else:
+                            existing_sa.role_id = sa_role.id
+                            existing_sa.is_active = True
+                            existing_sa.is_verified = True
+                            existing_sa.mobile_verified = True
+                            if pw_hash and not existing_sa.password_hash:
+                                existing_sa.password_hash = pw_hash
             db.commit()
     except Exception as exc:
         print(f"[vercel-bootstrap] reference data warning: {exc}")

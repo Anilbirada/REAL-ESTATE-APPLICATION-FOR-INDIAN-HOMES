@@ -73,9 +73,10 @@ class Settings(BaseSettings):
     SMS_TIMEOUT_SECONDS: float = 8.0
     SMS_WEBHOOK_SECRET: str = ""  # shared secret for delivery-report callbacks
 
-    # Operator bootstrap for the very first Super Admin (no passwords, OTP login only)
+    # Operator bootstrap for the very first Super Admin
     BOOTSTRAP_SUPERADMIN_MOBILE: str = ""
     BOOTSTRAP_SUPERADMIN_NAME: str = "Super Admin"
+    BOOTSTRAP_SUPERADMIN_PASSWORD: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
