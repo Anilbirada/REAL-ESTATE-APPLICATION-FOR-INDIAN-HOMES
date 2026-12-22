@@ -298,6 +298,8 @@ async def add_security_headers(request: Request, call_next):
             for prefix, cc_val in PUBLIC_CACHE_RULES:
                 if path == prefix or path.startswith(prefix):
                     response.headers["Cache-Control"] = cc_val
+                    response.headers["CDN-Cache-Control"] = cc_val
+                    response.headers["Vercel-CDN-Cache-Control"] = cc_val
                     break
     return response
 
