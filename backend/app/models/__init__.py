@@ -74,6 +74,10 @@ from app.models.property_management import (
     AgreementSigner,
     AgreementAuditLog,
     PropertyActivityEvent,
+    ManagementServicePlan,
+    ManagementServiceSubscription,
+    TenantRentalApplication,
+    NriSupportTicket,
 )
 
 __all__ = [

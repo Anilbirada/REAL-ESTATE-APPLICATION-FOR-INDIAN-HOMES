@@ -361,3 +361,98 @@ class PropertyActivityEvent(Base):
     entity_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class ManagementServicePlan(Base):
+    """Admin-configurable Zero-Brokerage Property Management Plans (no code changes needed)."""
+    __tablename__ = "management_service_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(60), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(140), nullable=False)
+    tagline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    monthly_fee_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    percentage_fee_pct: Mapped[float] = mapped_column(Numeric(5, 2), default=0, nullable=False)
+    onboarding_fee_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    inspection_fee_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    maintenance_coord_fee_pct: Mapped[float] = mapped_column(Numeric(5, 2), default=0, nullable=False)
+    gst_pct: Mapped[float] = mapped_column(Numeric(5, 2), default=18.0, nullable=False)
+    inclusions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    exclusions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    terms_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    display_order: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ManagementServiceSubscription(Base):
+    """Owner's accepted Management Service Agreement with locked disclosed fees."""
+    __tablename__ = "management_service_subscriptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subscription_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("property_management_cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("management_service_plans.id", ondelete="RESTRICT"), nullable=False)
+
+    # Snapshot of agreed fees — immutable without fresh owner acceptance
+    agreed_monthly_fee_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    agreed_percentage_fee_pct: Mapped[float] = mapped_column(Numeric(5, 2), default=0, nullable=False)
+    agreed_onboarding_fee_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    agreed_gst_pct: Mapped[float] = mapped_column(Numeric(5, 2), default=18.0, nullable=False)
+    terms_accepted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    terms_accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="requested", nullable=False, index=True)
+    # requested, active, termination_requested, terminated, rejected
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    plan = relationship("ManagementServicePlan", lazy="selectin")
+
+
+class TenantRentalApplication(Base):
+    """Tenant-submitted rental application for a managed Bengaluru property."""
+    __tablename__ = "tenant_rental_applications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    application_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    case_id: Mapped[int] = mapped_column(ForeignKey("property_management_cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    tenant_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    employer_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    monthly_income_inr: Mapped[Optional[float]] = mapped_column(Numeric(14, 2), nullable=True)
+    move_in_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    occupants_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    kyc_status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)  # pending, verified, rejected
+    owner_decision: Mapped[str] = mapped_column(String(30), default="pending", nullable=False, index=True)  # pending, approved, rejected, info_requested
+    status: Mapped[str] = mapped_column(String(30), default="submitted", nullable=False, index=True)
+    # submitted, under_review, awaiting_owner_approval, approved, rejected, withdrawn
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NriSupportTicket(Base):
+    """Owner & Tenant Support Tickets / Complaints / Renewal & Termination Requests."""
+    __tablename__ = "nri_support_tickets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticket_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    case_id: Mapped[Optional[int]] = mapped_column(ForeignKey("property_management_cases.id", ondelete="SET NULL"), nullable=True, index=True)
+    category: Mapped[str] = mapped_column(String(50), default="general_support", nullable=False)
+    # general_support, complaint, dispute, renewal_request, move_out_notice, termination_request, sale_request
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), default="medium", nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="open", nullable=False, index=True)
+    # open, in_progress, resolved, closed
+    admin_response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user = relationship("User", lazy="selectin")

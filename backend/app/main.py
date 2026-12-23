@@ -10,7 +10,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n, nri_advanced, executive_crm
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n, nri_advanced, executive_crm, nri_portals
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -443,6 +443,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(property_management.router, prefix=prefix)
     app.include_router(nri_advanced.router, prefix=prefix)
     app.include_router(executive_crm.router, prefix=prefix)
+    app.include_router(nri_portals.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])

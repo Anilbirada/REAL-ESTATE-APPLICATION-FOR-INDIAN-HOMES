@@ -16,6 +16,8 @@ const ENQUIRY_STATUSES = [
 export default function AdminPropertyManagementPage() {
   const { user, loading: authLoading } = useAuth();
   const [data, setData] = useState<any | null>(null);
+  const [plans, setPlans] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<any[]>([]);
   const [tab, setTab] = useState("enquiries");
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
@@ -45,8 +47,14 @@ export default function AdminPropertyManagementPage() {
     setLoading(true);
     setErr("");
     try {
-      const res = await apiFetch("/admin/property-management/overview", { auth: true });
+      const [res, plansRes, tktRes] = await Promise.all([
+        apiFetch("/admin/property-management/overview", { auth: true }),
+        apiFetch("/property-management/plans?include_inactive=true").catch(() => ({ plans: [] })),
+        apiFetch("/admin/property-management/support-tickets", { auth: true }).catch(() => []),
+      ]);
       setData(res);
+      setPlans(plansRes?.plans || []);
+      setTickets(Array.isArray(tktRes) ? tktRes : []);
     } catch (e: any) {
       setErr(e?.message || "Failed to load Admin Property Management console.");
     } finally {
@@ -163,6 +171,43 @@ export default function AdminPropertyManagementPage() {
     }
   };
 
+  const editPlanMonthlyFee = async (plan: any) => {
+    const raw = prompt(`Enter new Monthly Fee (INR) for ${plan.name}:`, String(plan.monthly_fee_inr));
+    if (!raw) return;
+    await apiFetch(`/admin/property-management/plans/${plan.id}`, {
+      method: "PUT",
+      auth: true,
+      body: JSON.stringify({
+        name: plan.name,
+        tagline: plan.tagline,
+        monthly_fee_inr: Number(raw),
+        percentage_fee_pct: plan.percentage_fee_pct,
+        onboarding_fee_inr: plan.onboarding_fee_inr,
+        inspection_fee_inr: plan.inspection_fee_inr,
+        maintenance_coord_fee_pct: plan.maintenance_coord_fee_pct,
+        gst_pct: plan.gst_pct,
+        inclusions: plan.inclusions || [],
+        exclusions: plan.exclusions || [],
+        terms_summary: plan.terms_summary,
+        is_active: plan.is_active,
+      }),
+    });
+    setMsg(`Updated ${plan.name} monthly fee to ₹${Number(raw).toLocaleString("en-IN")} (existing owner subscriptions keep their agreed fees).`);
+    await load();
+  };
+
+  const resolveTicket = async (ticketId: number) => {
+    const resp = prompt("Enter Admin response for this support ticket:");
+    if (!resp) return;
+    await apiFetch(`/admin/property-management/support-tickets/${ticketId}`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify({ status: "resolved", admin_response: resp }),
+    });
+    setMsg(`Support ticket #${ticketId} resolved and user notified.`);
+    await load();
+  };
+
   const finaliseAgreement = async (id: number) => {
     setMsg("");
     setErr("");
@@ -246,6 +291,8 @@ export default function AdminPropertyManagementPage() {
             ...(isAdmin ? [{ id: "agreements", label: "Rental Agreements & WhatsApp", icon: FileText }] : []),
             { id: "cases", label: "Managed Properties", icon: ClipboardCheck },
             { id: "maintenance", label: "Maintenance & Providers", icon: Wrench },
+            ...(isAdmin ? [{ id: "plans", label: "Pricing & Plans", icon: FileText }] : []),
+            { id: "tickets", label: `Support & Complaints (${tickets.length})`, icon: MessageCircle },
             ...(isAdmin ? [{ id: "partners", label: "Partners", icon: Handshake }] : []),
           ].map((t) => (
             <button
@@ -409,6 +456,41 @@ export default function AdminPropertyManagementPage() {
             {(data?.maintenance || []).length === 0 && (
               <div className="card-premium p-6 text-center text-xs text-[var(--color-text-muted)]">No maintenance tickets yet.</div>
             )}
+          </div>
+        )}
+
+        {tab === "plans" && isAdmin && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            {plans.map((pl: any) => (
+              <div key={pl.id} className="card-premium p-4 text-xs space-y-2">
+                <p className="font-extrabold text-sm">{pl.name}</p>
+                <p className="text-slate-500">{pl.tagline}</p>
+                <p className="font-extrabold text-blue-700">₹{Math.round(pl.monthly_fee_inr).toLocaleString("en-IN")}/mo + {pl.gst_pct}% GST</p>
+                <button type="button" onClick={() => editPlanMonthlyFee(pl)} className="btn-outline-light !py-1.5 text-xs">
+                  Configure Monthly Fee
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "tickets" && (
+          <div className="space-y-3">
+            {tickets.map((t: any) => (
+              <div key={t.id} className="card-premium p-4 text-xs flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <p className="font-extrabold">{t.ticket_code} — {t.subject} ({t.category.replace(/_/g, " ")})</p>
+                  <p className="text-slate-500">By {t.user_name} ({t.user_phone}) • Status: <strong className="uppercase">{t.status}</strong></p>
+                  <p className="mt-1">{t.description}</p>
+                </div>
+                {t.status !== "resolved" && (
+                  <button type="button" onClick={() => resolveTicket(t.id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">
+                    Respond &amp; Resolve
+                  </button>
+                )}
+              </div>
+            ))}
+            {tickets.length === 0 && <div className="card-premium p-6 text-center text-xs text-slate-500">No open support tickets or complaints.</div>}
           </div>
         )}
 

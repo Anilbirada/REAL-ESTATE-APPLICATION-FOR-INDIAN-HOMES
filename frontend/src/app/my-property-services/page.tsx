@@ -5,7 +5,7 @@ import Link from "next/link";
 import {
   Building2, Users, FileText, Wallet, Wrench, ClipboardCheck, FolderLock,
   Plus, Download, CheckCircle2, RefreshCw, Upload, ExternalLink, Activity,
-  AlertTriangle, Globe, ShieldCheck, XCircle, Sliders,
+  AlertTriangle, Globe, ShieldCheck, XCircle, Sliders, HelpCircle, Sparkles, Send,
 } from "lucide-react";
 import { apiFetch, API_V1 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -17,6 +17,11 @@ export default function OwnerPropertyServicesPage() {
   const [data, setData] = useState<any | null>(null);
   const [timeline, setTimeline] = useState<any[]>([]);
   const [statement, setStatement] = useState<any | null>(null);
+  const [guidance, setGuidance] = useState<any | null>(null);
+  const [plans, setPlans] = useState<any[]>([]);
+  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<any[]>([]);
+  const [ticketForm, setTicketForm] = useState({ category: "general_support", subject: "", description: "" });
   const [fxCurrency, setFxCurrency] = useState<(typeof FX_CURRENCIES)[number]>("GBP");
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
@@ -54,14 +59,22 @@ export default function OwnerPropertyServicesPage() {
     setErr("");
     try {
       const fxQuery = currency === "INR" ? "" : `?display_currency=${currency}`;
-      const [overviewRes, timelineRes, stmtRes] = await Promise.all([
+      const [overviewRes, timelineRes, stmtRes, guidRes, plansRes, subsRes, tktRes] = await Promise.all([
         apiFetch("/property-management/owner/overview", { auth: true }),
         apiFetch("/property-management/timeline?limit=100", { auth: true }).catch(() => []),
         apiFetch(`/property-management/owner/financial-statement${fxQuery}`, { auth: true }).catch(() => null),
+        apiFetch("/property-management/owner/guidance", { auth: true }).catch(() => null),
+        apiFetch("/property-management/plans").catch(() => ({ plans: [] })),
+        apiFetch("/property-management/owner/subscriptions", { auth: true }).catch(() => []),
+        apiFetch("/property-management/support-tickets", { auth: true }).catch(() => []),
       ]);
       setData(overviewRes);
       setTimeline(Array.isArray(timelineRes) ? timelineRes : []);
       setStatement(stmtRes);
+      setGuidance(guidRes);
+      setPlans(plansRes?.plans || []);
+      setSubscriptions(Array.isArray(subsRes) ? subsRes : []);
+      setTickets(Array.isArray(tktRes) ? tktRes : []);
       if (overviewRes?.properties?.length && !maintForm.case_id) {
         setMaintForm((f) => ({ ...f, case_id: String(overviewRes.properties[0].id) }));
       }
@@ -214,6 +227,47 @@ export default function OwnerPropertyServicesPage() {
     await load();
   };
 
+  const subscribePlan = async (planId: number, planName: string) => {
+    const firstCaseId = data?.properties?.[0]?.id;
+    if (!firstCaseId) {
+      setErr("Please enroll a Bengaluru property under My Properties before activating a management plan.");
+      setTab("properties");
+      return;
+    }
+    if (!confirm(`Confirm activating ${planName}? You agree to the disclosed monthly fee & GST with 0% property brokerage.`)) return;
+    setMsg("");
+    setErr("");
+    try {
+      const res = await apiFetch("/property-management/owner/plans/subscribe", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ case_id: firstCaseId, plan_id: planId, terms_accepted: true }),
+      });
+      setMsg(`Management Plan requested (${res.subscription_code}). Disclosed fees locked at ₹${Math.round(res.agreed_monthly_fee_inr).toLocaleString("en-IN")}/mo + ${res.agreed_gst_pct}% GST.`);
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to activate management plan.");
+    }
+  };
+
+  const createSupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg("");
+    setErr("");
+    try {
+      const res = await apiFetch("/property-management/support-tickets", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ ...ticketForm, case_id: data?.properties?.[0]?.id || undefined }),
+      });
+      setMsg(`Support ticket ${res.ticket_code} submitted to your Bengaluru Property Manager.`);
+      setTicketForm({ category: "general_support", subject: "", description: "" });
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to submit support ticket.");
+    }
+  };
+
   const uploadDoc = async (caseId: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -245,12 +299,14 @@ export default function OwnerPropertyServicesPage() {
     { id: "overview", label: "Overview", icon: Building2 },
     { id: "timeline", label: "Activity Timeline", icon: Activity },
     { id: "properties", label: "My Properties", icon: Building2 },
+    { id: "plans", label: "Management Plans", icon: Sparkles },
     { id: "agreements", label: "Rental Agreements", icon: FileText },
     { id: "tenants", label: "Tenants", icon: Users },
     { id: "rent", label: "Financials & Rent", icon: Wallet },
     { id: "maintenance", label: "Maintenance", icon: Wrench },
     { id: "inspections", label: "Inspections", icon: ClipboardCheck },
     { id: "documents", label: "Private Vault", icon: FolderLock },
+    { id: "help", label: "Help Centre & Support", icon: HelpCircle },
   ];
 
   const pendingApprovals = Number(s.pending_owner_approvals || 0);
@@ -266,12 +322,36 @@ export default function OwnerPropertyServicesPage() {
             <h1 className="mt-1.5 text-2xl font-extrabold">Your Property in India. Our Responsibility. Your Control From Anywhere.</h1>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setTab("help")} className="rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-amber-600 inline-flex items-center gap-1.5">
+              <HelpCircle className="h-3.5 w-3.5" /> Help Centre
+            </button>
             <button type="button" onClick={() => load()} className="btn-outline-light !py-2 text-xs">
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
-            <Link href="/nri-property-management" className="btn-outline-light !py-2 text-xs">Service Info</Link>
+            <Link href="/how-it-works" className="btn-outline-light !py-2 text-xs">0% Brokerage Pricing</Link>
           </div>
         </div>
+
+        {/* Dynamic "Next Step" Actionable Guidance Card */}
+        {guidance?.next_step && (
+          <div className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                  Next Step • {guidance.completed_steps}/{guidance.total_steps} Completed ({guidance.completion_pct}%)
+                </span>
+                {guidance.next_step.owner_action_required && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">Action Needed</span>
+                )}
+              </div>
+              <p className="font-extrabold text-slate-900 text-sm">{guidance.next_step.title}</p>
+              <p className="text-slate-600">{guidance.next_step.message}</p>
+            </div>
+            <button type="button" onClick={() => setTab(guidance.next_step.tab || "help")} className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-blue-700">
+              {guidance.next_step.action_label} →
+            </button>
+          </div>
+        )}
 
         {/* Prominent Pending Owner Approvals Banner */}
         {pendingApprovals > 0 && (
@@ -695,6 +775,104 @@ export default function OwnerPropertyServicesPage() {
               </div>
             ))}
             {(data?.documents || []).length === 0 && <div className="card-premium p-6 text-center text-xs text-[var(--color-text-muted)]">No private documents uploaded yet.</div>}
+          </div>
+        )}
+
+        {/* ZERO-BROKERAGE MANAGEMENT PLANS */}
+        {tab === "plans" && (
+          <div className="space-y-5">
+            {subscriptions.length > 0 && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs space-y-1">
+                <p className="font-extrabold text-emerald-900">Your Active / Requested Management Plans (Agreed Fees Locked)</p>
+                {subscriptions.map((sub: any) => (
+                  <p key={sub.id} className="text-emerald-800">
+                    <strong>{sub.subscription_code}</strong> — {sub.plan_name} • ₹{Math.round(sub.agreed_monthly_fee_inr).toLocaleString("en-IN")}/mo + {sub.agreed_gst_pct}% GST • Status: <strong className="uppercase">{sub.status}</strong>
+                  </p>
+                ))}
+              </div>
+            )}
+            <div className="grid gap-4 lg:grid-cols-3">
+              {plans.map((pl: any) => (
+                <div key={pl.id} className="card-premium p-5 flex flex-col justify-between space-y-4 text-xs">
+                  <div className="space-y-2">
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-blue-700">0% Property Brokerage</span>
+                    <h3 className="text-base font-extrabold">{pl.name}</h3>
+                    <p className="text-[var(--color-text-muted)]">{pl.tagline}</p>
+                    <p className="text-xl font-extrabold text-slate-900">
+                      ₹{Math.round(pl.monthly_fee_inr).toLocaleString("en-IN")}<span className="text-xs font-semibold text-slate-500">/mo + {pl.gst_pct}% GST</span>
+                    </p>
+                    <div className="space-y-1 pt-2">
+                      {(pl.inclusions || []).map((inc: string, idx: number) => (
+                        <p key={idx} className="flex items-start gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 mt-0.5" /> {inc}</p>
+                      ))}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => subscribePlan(pl.id, pl.name)} className="btn-gradient-primary w-full justify-center !py-2 text-xs">
+                    Accept Disclosed Fees &amp; Request Plan
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* NRI OWNER HELP CENTRE & SUPPORT TICKETS */}
+        {tab === "help" && (
+          <div className="space-y-5">
+            {guidance?.steps && (
+              <div className="card-premium p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold">NRI Owner 12-Step Guided Walkthrough ({guidance.completion_pct}% Complete)</h2>
+                  <div className="h-2.5 w-40 rounded-full bg-slate-200 overflow-hidden">
+                    <div className="h-full bg-emerald-600" style={{ width: `${guidance.completion_pct}%` }} />
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                  {guidance.steps.map((st: any) => (
+                    <button key={st.step} type="button" onClick={() => setTab(st.tab)} className={`flex items-center gap-2 rounded-xl border p-2.5 text-left transition ${st.done ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"}`}>
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${st.done ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
+                        {st.done ? "✓" : st.step}
+                      </span>
+                      <span className="font-bold">{st.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <form onSubmit={createSupportTicket} className="card-premium p-5 space-y-3 text-xs">
+                <h2 className="text-sm font-extrabold">Contact Property Manager / Raise Support Ticket</h2>
+                <select value={ticketForm.category} onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })} className="input-premium text-xs">
+                  <option value="general_support">General Support</option>
+                  <option value="complaint">Complaint / Dispute</option>
+                  <option value="renewal_request">Agreement Renewal / Rent Revision</option>
+                  <option value="sale_request">Request Property Sale Assistance</option>
+                  <option value="termination_request">Management Termination Request</option>
+                </select>
+                <input required placeholder="Subject *" value={ticketForm.subject} onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })} className="input-premium text-xs" />
+                <textarea required rows={3} placeholder="Describe how our Bengaluru team can help..." value={ticketForm.description} onChange={(e) => setTicketForm({ ...ticketForm, description: e.target.value })} className="input-premium text-xs" />
+                <button type="submit" className="btn-gradient-primary !py-2 text-xs">
+                  <Send className="h-3.5 w-3.5" /> Submit Ticket
+                </button>
+              </form>
+
+              <div className="card-premium p-5 space-y-3 text-xs">
+                <h2 className="text-sm font-extrabold">Frequently Asked Questions &amp; My Tickets</h2>
+                {(guidance?.faqs || []).map((f: any, idx: number) => (
+                  <div key={idx} className="rounded-xl bg-slate-50 p-3 space-y-1">
+                    <p className="font-extrabold text-slate-900">{f.q}</p>
+                    <p className="text-slate-600">{f.a}</p>
+                  </div>
+                ))}
+                {tickets.map((t: any) => (
+                  <div key={t.id} className="border-t pt-2 space-y-0.5">
+                    <p className="font-extrabold">{t.ticket_code} — {t.subject} <span className="uppercase text-[10px] text-blue-700">({t.status})</span></p>
+                    {t.admin_response && <p className="text-emerald-700 font-semibold">Response: {t.admin_response}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>

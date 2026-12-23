@@ -330,6 +330,13 @@ export default function Navbar() {
                   >
                     <Building2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {t("common.nav.nriMgmt")}
                   </Link>
+                  <Link
+                    href="/tenant-portal"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--color-surface)]"
+                  >
+                    <Globe2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> Tenant Portal (0% Brokerage)
+                  </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
