@@ -70,7 +70,12 @@ class ManagedPropertyCase(Base):
     address: Mapped[str] = mapped_column(Text, nullable=False)
     pincode: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
     country_of_residence: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    overseas_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    overseas_phone: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
     preferred_comm_channel: Mapped[str] = mapped_column(String(30), default="whatsapp", nullable=False)
+    auto_approve_budget_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=2500, nullable=False)
+    approval_threshold_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=5000, nullable=False)
+    emergency_maintenance_allowed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     status: Mapped[str] = mapped_column(String(30), default="available", nullable=False, index=True)
     # available, rented, under_maintenance, vacant, archived
@@ -96,6 +101,8 @@ class ManagedTenant(Base):
     phone: Mapped[str] = mapped_column(String(30), nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     verification_status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)  # pending, verified, rejected
+    owner_approval_status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)  # pending, approved, rejected
+    owner_approval_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     verification_doc_media_id: Mapped[Optional[int]] = mapped_column(ForeignKey("stored_media.id", ondelete="SET NULL"), nullable=True)
     lease_start_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     lease_end_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
@@ -181,12 +188,15 @@ class PropertyServiceRequest(Base):
     owner_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     assigned_manager_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     assigned_partner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("partner_applications.id", ondelete="SET NULL"), nullable=True, index=True)
+    assigned_provider_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     category: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     estimated_cost_inr: Mapped[float] = mapped_column(Numeric(12, 2), default=0, nullable=False)
+    final_invoice_inr: Mapped[Optional[float]] = mapped_column(Numeric(12, 2), nullable=True)
     owner_expense_approved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    owner_completion_approved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="requested", nullable=False, index=True)
     # requested, under_review, quotation_pending, awaiting_owner_approval, approved, assigned, in_progress, completed, awaiting_owner_review, closed, cancelled
     before_photos_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -332,4 +342,22 @@ class AgreementAuditLog(Base):
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ip_address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class PropertyActivityEvent(Base):
+    """Immutable chronological activity timeline for every NRI managed property."""
+    __tablename__ = "property_activity_timeline"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    case_id: Mapped[Optional[int]] = mapped_column(ForeignKey("property_management_cases.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(50), default="system", nullable=False)
+    event_type: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(220), nullable=False)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    entity_type: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

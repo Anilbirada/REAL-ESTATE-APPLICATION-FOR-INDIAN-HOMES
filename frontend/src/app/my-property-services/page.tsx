@@ -4,18 +4,32 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Building2, Users, FileText, Wallet, Wrench, ClipboardCheck, FolderLock,
-  Plus, Download, CheckCircle2, RefreshCw, Upload, ExternalLink,
+  Plus, Download, CheckCircle2, RefreshCw, Upload, ExternalLink, Activity,
+  AlertTriangle, Globe, ShieldCheck, XCircle, Sliders,
 } from "lucide-react";
 import { apiFetch, API_V1 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
+const FX_CURRENCIES = ["INR", "GBP", "USD", "AED", "SGD"] as const;
+
 export default function OwnerPropertyServicesPage() {
   const { user, loading: authLoading } = useAuth();
   const [data, setData] = useState<any | null>(null);
+  const [timeline, setTimeline] = useState<any[]>([]);
+  const [statement, setStatement] = useState<any | null>(null);
+  const [fxCurrency, setFxCurrency] = useState<(typeof FX_CURRENCIES)[number]>("GBP");
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [editingControlsId, setEditingControlsId] = useState<number | null>(null);
+  const [controlsForm, setControlsForm] = useState({
+    auto_approve_budget_inr: "2500",
+    approval_threshold_inr: "5000",
+    emergency_maintenance_allowed: true,
+    overseas_address: "",
+    overseas_phone: "",
+  });
 
   // New Property Case form
   const [propForm, setPropForm] = useState({
@@ -35,14 +49,21 @@ export default function OwnerPropertyServicesPage() {
     description: "",
   });
 
-  const load = async () => {
+  const load = async (currency: string = fxCurrency) => {
     setLoading(true);
     setErr("");
     try {
-      const res = await apiFetch("/property-management/owner/overview", { auth: true });
-      setData(res);
-      if (res?.properties?.length && !maintForm.case_id) {
-        setMaintForm((f) => ({ ...f, case_id: String(res.properties[0].id) }));
+      const fxQuery = currency === "INR" ? "" : `?display_currency=${currency}`;
+      const [overviewRes, timelineRes, stmtRes] = await Promise.all([
+        apiFetch("/property-management/owner/overview", { auth: true }),
+        apiFetch("/property-management/timeline?limit=100", { auth: true }).catch(() => []),
+        apiFetch(`/property-management/owner/financial-statement${fxQuery}`, { auth: true }).catch(() => null),
+      ]);
+      setData(overviewRes);
+      setTimeline(Array.isArray(timelineRes) ? timelineRes : []);
+      setStatement(stmtRes);
+      if (overviewRes?.properties?.length && !maintForm.case_id) {
+        setMaintForm((f) => ({ ...f, case_id: String(overviewRes.properties[0].id) }));
       }
     } catch (e: any) {
       setErr(e?.message || "Failed to load Property Management dashboard.");
@@ -52,9 +73,9 @@ export default function OwnerPropertyServicesPage() {
   };
 
   useEffect(() => {
-    if (user) load();
+    if (user) load(fxCurrency);
     else if (!authLoading) setLoading(false);
-  }, [user, authLoading]);
+  }, [user, authLoading, fxCurrency]);
 
   const registerProperty = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,10 +91,51 @@ export default function OwnerPropertyServicesPage() {
         }),
       });
       setMsg("Property registered for NRI Property Management.");
-      setPropForm({ property_title: "", property_type: "apartment", locality: "", address: "", country_of_residence: "United Kingdom", monthly_expected_rent_inr: "35000" });
+      setPropForm({
+        property_title: "",
+        property_type: "apartment",
+        locality: "",
+        address: "",
+        country_of_residence: "United Kingdom",
+        monthly_expected_rent_inr: "35000",
+      });
       await load();
     } catch (ex: any) {
       setErr(ex?.message || "Failed to register property.");
+    }
+  };
+
+  const openControls = (p: any) => {
+    setEditingControlsId(p.id);
+    setControlsForm({
+      auto_approve_budget_inr: String(p.auto_approve_budget_inr ?? 2500),
+      approval_threshold_inr: String(p.approval_threshold_inr ?? 5000),
+      emergency_maintenance_allowed: Boolean(p.emergency_maintenance_allowed ?? true),
+      overseas_address: p.overseas_address || "",
+      overseas_phone: p.overseas_phone || "",
+    });
+  };
+
+  const saveControls = async (caseId: number) => {
+    setMsg("");
+    setErr("");
+    try {
+      await apiFetch(`/property-management/owner/properties/${caseId}/controls`, {
+        method: "PUT",
+        auth: true,
+        body: JSON.stringify({
+          auto_approve_budget_inr: Number(controlsForm.auto_approve_budget_inr) || 0,
+          approval_threshold_inr: Number(controlsForm.approval_threshold_inr) || 0,
+          emergency_maintenance_allowed: controlsForm.emergency_maintenance_allowed,
+          overseas_address: controlsForm.overseas_address || undefined,
+          overseas_phone: controlsForm.overseas_phone || undefined,
+        }),
+      });
+      setEditingControlsId(null);
+      setMsg("Owner expense authority & overseas contact controls updated.");
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to update property controls.");
     }
   };
 
@@ -96,9 +158,49 @@ export default function OwnerPropertyServicesPage() {
   };
 
   const approveExpense = async (id: number) => {
-    await apiFetch(`/property-management/owner/maintenance/${id}/approve-expense`, { method: "POST", auth: true });
-    setMsg("Maintenance expense approved.");
-    await load();
+    setMsg("");
+    setErr("");
+    try {
+      await apiFetch(`/property-management/owner/maintenance/${id}/approve-expense`, { method: "POST", auth: true });
+      setMsg("Maintenance quotation approved. Bengaluru team can now assign the service provider.");
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to approve expense.");
+    }
+  };
+
+  const reviewMaintenanceCompletion = async (id: number, decision: "approve_close" | "request_rework") => {
+    setMsg("");
+    setErr("");
+    const notes = decision === "request_rework" ? prompt("Describe rework required:") || "Please re-check work" : "Work verified and accepted remotely.";
+    try {
+      await apiFetch(`/property-management/owner/maintenance/${id}/review-completion`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ decision, notes }),
+      });
+      setMsg(decision === "approve_close" ? "Maintenance completion approved and ticket closed." : "Rework requested from Bengaluru operations.");
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to submit maintenance completion review.");
+    }
+  };
+
+  const decideTenant = async (id: number, decision: "approve" | "reject") => {
+    setMsg("");
+    setErr("");
+    const notes = decision === "reject" ? prompt("Reason for rejecting tenant:") || "Owner declined" : "Approved remotely by owner";
+    try {
+      await apiFetch(`/property-management/owner/tenants/${id}/decision`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ decision, notes }),
+      });
+      setMsg(`Tenant application ${decision === "approve" ? "approved" : "rejected"}.`);
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to record tenant decision.");
+    }
   };
 
   const handleAgreementDecision = async (id: number, decision: "approve" | "request_changes") => {
@@ -126,13 +228,13 @@ export default function OwnerPropertyServicesPage() {
     await load();
   };
 
-  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading your NRI Property Workspace...</div>;
+  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading your NRI Property Control Center...</div>;
 
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-        <h1 className="text-2xl font-extrabold">NRI &amp; Property Owner Workspace</h1>
-        <p className="text-sm text-[var(--color-text-muted)]">Sign in to manage your Bengaluru properties, approve rental agreements, sign remotely, and monitor rent &amp; inspections.</p>
+        <h1 className="text-2xl font-extrabold">NRI &amp; Property Owner Control Center</h1>
+        <p className="text-sm text-[var(--color-text-muted)]">Sign in to manage your Bengaluru properties, approve tenants and rental agreements, sign remotely, track your live activity timeline, and review INR/overseas financial statements.</p>
         <Link href="/login?next=/my-property-services" className="btn-gradient-primary">Sign In to Continue</Link>
       </div>
     );
@@ -141,14 +243,17 @@ export default function OwnerPropertyServicesPage() {
   const s = data?.summary || {};
   const tabs = [
     { id: "overview", label: "Overview", icon: Building2 },
+    { id: "timeline", label: "Activity Timeline", icon: Activity },
     { id: "properties", label: "My Properties", icon: Building2 },
     { id: "agreements", label: "Rental Agreements", icon: FileText },
     { id: "tenants", label: "Tenants", icon: Users },
-    { id: "rent", label: "Rent & Statements", icon: Wallet },
+    { id: "rent", label: "Financials & Rent", icon: Wallet },
     { id: "maintenance", label: "Maintenance", icon: Wrench },
     { id: "inspections", label: "Inspections", icon: ClipboardCheck },
     { id: "documents", label: "Private Vault", icon: FolderLock },
   ];
+
+  const pendingApprovals = Number(s.pending_owner_approvals || 0);
 
   return (
     <div className="min-h-screen bg-[var(--color-surface)] py-8 pb-16">
@@ -156,17 +261,34 @@ export default function OwnerPropertyServicesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="rounded-full bg-indigo-600 px-3 py-0.5 text-[10px] font-extrabold uppercase text-white">
-              NRI / Owner Property Management
+              NRI Owner Control Center • Bengaluru
             </span>
-            <h1 className="mt-1.5 text-2xl font-extrabold">Your Property in India. Your Control From Anywhere.</h1>
+            <h1 className="mt-1.5 text-2xl font-extrabold">Your Property in India. Our Responsibility. Your Control From Anywhere.</h1>
           </div>
-          <div className="flex gap-2">
-            <button type="button" onClick={load} className="btn-outline-light !py-2 text-xs">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => load()} className="btn-outline-light !py-2 text-xs">
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
             </button>
             <Link href="/nri-property-management" className="btn-outline-light !py-2 text-xs">Service Info</Link>
           </div>
         </div>
+
+        {/* Prominent Pending Owner Approvals Banner */}
+        {pendingApprovals > 0 && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-amber-900">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+              <div className="text-xs">
+                <p className="font-extrabold">{pendingApprovals} Pending Owner Approval{pendingApprovals > 1 ? "s" : ""} Require Your Decision</p>
+                <p className="text-amber-800">Review pending rental agreements, tenant profiles, or maintenance quotations below — Indian Homes never executes major legal or financial actions without your approval.</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setTab("agreements")} className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white">Review Agreements</button>
+              <button type="button" onClick={() => setTab("maintenance")} className="rounded-xl border border-amber-600 px-3 py-1.5 text-xs font-bold text-amber-900">Review Maintenance</button>
+            </div>
+          </div>
+        )}
 
         {err && <div className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{err}</div>}
         {msg && <div className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-700">{msg}</div>}
@@ -187,26 +309,86 @@ export default function OwnerPropertyServicesPage() {
           ))}
         </div>
 
+        {/* OVERVIEW — 13 Enterprise NRI KPI Cards */}
         {tab === "overview" && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: "Managed Properties", val: s.total_properties ?? 0 },
-              { label: "Rented / Active Tenants", val: `${s.rented_properties ?? 0} / ${s.total_tenants ?? 0}` },
-              { label: "Agreements Awaiting Action", val: s.agreements_awaiting_action ?? 0 },
-              { label: "Monthly Expected Rent", val: `₹${Math.round(s.monthly_expected_rent_inr || 0).toLocaleString("en-IN")}` },
-              { label: "Received Rent (INR)", val: `₹${Math.round(s.received_rent_inr || 0).toLocaleString("en-IN")}` },
-              { label: "Pending Rent (INR)", val: `₹${Math.round(s.pending_rent_inr || 0).toLocaleString("en-IN")}` },
-              { label: "Pending Maintenance", val: s.pending_maintenance ?? 0 },
-              { label: "Upcoming Inspections", val: s.upcoming_inspections ?? 0 },
-            ].map((k) => (
-              <div key={k.label} className="card-premium p-4">
-                <p className="text-[11px] font-bold text-[var(--color-text-muted)]">{k.label}</p>
-                <p className="mt-1 text-xl font-extrabold">{k.val}</p>
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {[
+                { label: "Total Properties", val: s.total_properties ?? 0 },
+                { label: "Available Properties", val: s.available_properties ?? 0 },
+                { label: "Rented Properties", val: s.rented_properties ?? 0 },
+                { label: "Vacant Properties", val: s.vacant_properties ?? 0 },
+                { label: "Active Tenants", val: s.total_tenants ?? 0 },
+                { label: "Active Agreements", val: s.active_agreements ?? 0 },
+                { label: "Agreements Awaiting Sign", val: s.agreements_awaiting_action ?? 0 },
+                { label: "Monthly Expected Rent", val: `₹${Math.round(s.monthly_expected_rent_inr || 0).toLocaleString("en-IN")}` },
+                { label: "Rent Received (INR)", val: `₹${Math.round(s.received_rent_inr || 0).toLocaleString("en-IN")}` },
+                { label: "Pending Rent (INR)", val: `₹${Math.round(s.pending_rent_inr || 0).toLocaleString("en-IN")}` },
+                { label: "Pending Maintenance", val: s.pending_maintenance ?? 0 },
+                { label: "Pending Owner Approvals", val: s.pending_owner_approvals ?? 0 },
+                { label: "Agreements Expiring (60d)", val: s.upcoming_agreement_expirations ?? 0 },
+                { label: "Upcoming Inspections", val: s.upcoming_inspections ?? 0 },
+              ].map((k) => (
+                <div key={k.label} className="card-premium p-4">
+                  <p className="text-[11px] font-bold text-[var(--color-text-muted)]">{k.label}</p>
+                  <p className="mt-1 text-xl font-extrabold">{k.val}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Recent Activity Preview */}
+            <div className="card-premium p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold flex items-center gap-1.5"><Activity className="h-4 w-4 text-indigo-600" /> Latest Property Activity</h2>
+                <button type="button" onClick={() => setTab("timeline")} className="text-xs font-bold text-indigo-600 hover:underline">View Full Timeline →</button>
               </div>
-            ))}
+              {timeline.slice(0, 5).map((ev: any) => (
+                <div key={ev.id} className="border-l-2 border-indigo-500 pl-3 py-1 text-xs">
+                  <p className="font-bold">{ev.title}</p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    By {ev.actor_name} ({ev.actor_role}) • {ev.created_at ? new Date(ev.created_at).toLocaleString("en-IN") : ""}
+                  </p>
+                </div>
+              ))}
+              {timeline.length === 0 && <p className="text-xs text-[var(--color-text-muted)]">No property activity recorded yet.</p>}
+            </div>
           </div>
         )}
 
+        {/* MY PROPERTY ACTIVITY TIMELINE (Immutable Chronological History) */}
+        {tab === "timeline" && (
+          <div className="card-premium p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold flex items-center gap-2"><Activity className="h-4 w-4 text-indigo-600" /> MY PROPERTY ACTIVITY TIMELINE</h2>
+                <p className="text-xs text-[var(--color-text-muted)]">Immutable, tamper-evident chronological audit log of every action taken on your Bengaluru properties.</p>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-extrabold uppercase text-emerald-800">
+                Tamper-Evident Audit Log
+              </span>
+            </div>
+            <div className="space-y-3">
+              {timeline.map((ev: any) => (
+                <div key={ev.id} className="flex gap-3 rounded-xl border p-3.5 text-xs" style={{ borderColor: "var(--color-border)" }}>
+                  <div className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full bg-indigo-600" />
+                  <div className="space-y-0.5">
+                    <p className="font-extrabold">{ev.title}</p>
+                    {ev.details && <p className="text-[var(--color-text-muted)]">{ev.details}</p>}
+                    <p className="text-[11px] text-[var(--color-text-muted)]">
+                      Responsible: <strong>{ev.actor_name}</strong> ({ev.actor_role}) • {ev.event_type} •{" "}
+                      {ev.created_at ? new Date(ev.created_at).toLocaleString("en-IN") : ""}
+                    </p>
+                  </div>
+                </div>
+              ))}
+              {timeline.length === 0 && (
+                <p className="text-xs text-[var(--color-text-muted)]">No activity events yet. Register a property to start tracking your live timeline.</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MY PROPERTIES + EXPENSE & OVERSEAS CONTROLS */}
         {tab === "properties" && (
           <div className="space-y-5">
             <form onSubmit={registerProperty} className="card-premium p-5 space-y-3">
@@ -219,26 +401,72 @@ export default function OwnerPropertyServicesPage() {
               </div>
               <button type="submit" className="btn-gradient-primary !py-2 text-xs">Enroll Property</button>
             </form>
+
             <div className="grid gap-4 sm:grid-cols-2">
               {(data?.properties || []).map((p: any) => (
-                <div key={p.id} className="card-premium p-5 space-y-2">
-                  <div className="flex items-center justify-between">
+                <div key={p.id} className="card-premium p-5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] font-bold text-indigo-600">{p.case_code}</span>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase">{p.status}</span>
+                    <div className="flex items-center gap-1.5">
+                      {p.ownership_verified ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                          <ShieldCheck className="h-3 w-3" /> Verified
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">Verification Pending</span>
+                      )}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase">{p.status}</span>
+                    </div>
                   </div>
                   <h3 className="text-sm font-extrabold">{p.property_title}</h3>
                   <p className="text-xs text-[var(--color-text-muted)]">{p.address} ({p.locality})</p>
                   <p className="text-xs">Manager: <strong>{p.assigned_manager_name}</strong></p>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold mt-2">
-                    <Upload className="h-3.5 w-3.5" /> Upload Ownership Document (Private)
-                    <input type="file" accept=".pdf,image/*" className="hidden" onChange={(e) => uploadDoc(p.id, e)} />
-                  </label>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    Auto-approve budget: <strong>₹{Math.round(p.auto_approve_budget_inr || 0).toLocaleString("en-IN")}</strong> • Approval threshold: <strong>₹{Math.round(p.approval_threshold_inr || 0).toLocaleString("en-IN")}</strong>
+                  </p>
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold">
+                      <Upload className="h-3.5 w-3.5" /> Upload Ownership Doc
+                      <input type="file" accept=".pdf,image/*" className="hidden" onChange={(e) => uploadDoc(p.id, e)} />
+                    </label>
+                    <button type="button" onClick={() => openControls(p)} className="btn-outline-light !py-1.5 text-xs">
+                      <Sliders className="h-3.5 w-3.5" /> Budget &amp; Overseas Controls
+                    </button>
+                  </div>
+
+                  {editingControlsId === p.id && (
+                    <div className="mt-3 rounded-xl border bg-[var(--color-surface)] p-3.5 space-y-2.5 text-xs">
+                      <p className="font-extrabold">Owner Expense Authority &amp; Overseas Contact</p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-bold">Routine Auto-Approve Budget (₹)</span>
+                          <input type="number" value={controlsForm.auto_approve_budget_inr} onChange={(e) => setControlsForm({ ...controlsForm, auto_approve_budget_inr: e.target.value })} className="input-premium !py-1.5 text-xs" />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-[11px] font-bold">Owner Approval Threshold (₹)</span>
+                          <input type="number" value={controlsForm.approval_threshold_inr} onChange={(e) => setControlsForm({ ...controlsForm, approval_threshold_inr: e.target.value })} className="input-premium !py-1.5 text-xs" />
+                        </label>
+                        <input placeholder="Overseas Address (e.g., Canary Wharf, London)" value={controlsForm.overseas_address} onChange={(e) => setControlsForm({ ...controlsForm, overseas_address: e.target.value })} className="input-premium !py-1.5 text-xs sm:col-span-2" />
+                        <input placeholder="International Phone (e.g., +44 7700 900123)" value={controlsForm.overseas_phone} onChange={(e) => setControlsForm({ ...controlsForm, overseas_phone: e.target.value })} className="input-premium !py-1.5 text-xs sm:col-span-2" />
+                      </div>
+                      <label className="flex items-center gap-2 font-semibold">
+                        <input type="checkbox" checked={controlsForm.emergency_maintenance_allowed} onChange={(e) => setControlsForm({ ...controlsForm, emergency_maintenance_allowed: e.target.checked })} />
+                        Allow emergency maintenance within safety threshold
+                      </label>
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => saveControls(p.id)} className="btn-gradient-primary !py-1.5 text-xs">Save Controls</button>
+                        <button type="button" onClick={() => setEditingControlsId(null)} className="btn-outline-light !py-1.5 text-xs">Cancel</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
         )}
 
+        {/* RENTAL AGREEMENTS */}
         {tab === "agreements" && (
           <div className="space-y-4">
             {(data?.rental_agreements || []).map((a: any) => {
@@ -287,32 +515,106 @@ export default function OwnerPropertyServicesPage() {
           </div>
         )}
 
+        {/* TENANTS WITH OWNER APPROVAL CONTROLS */}
         {tab === "tenants" && (
-          <div className="card-premium p-5 space-y-2">
-            <h2 className="text-sm font-extrabold">Managed Tenants</h2>
+          <div className="card-premium p-5 space-y-3">
+            <h2 className="text-sm font-extrabold">Managed Tenants &amp; Owner Approval</h2>
             {(data?.tenants || []).map((t: any) => (
-              <div key={t.id} className="border-t pt-3 flex justify-between text-xs">
-                <div><p className="font-bold">{t.full_name}</p><p className="text-[var(--color-text-muted)]">Verification: {t.verification_status} • Lease: {t.lease_start_date} – {t.lease_end_date}</p></div>
-                <p className="font-extrabold">₹{Math.round(t.monthly_rent_inr).toLocaleString("en-IN")}/mo</p>
+              <div key={t.id} className="border-t pt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <p className="font-bold">{t.full_name}</p>
+                  <p className="text-[var(--color-text-muted)]">
+                    KYC: <strong>{t.verification_status}</strong> • Owner Decision: <strong className="uppercase">{t.owner_approval_status || "pending"}</strong> • Lease: {t.lease_start_date} – {t.lease_end_date}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <p className="font-extrabold">₹{Math.round(t.monthly_rent_inr).toLocaleString("en-IN")}/mo</p>
+                  {(!t.owner_approval_status || t.owner_approval_status === "pending") && (
+                    <>
+                      <button type="button" onClick={() => decideTenant(t.id, "approve")} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white inline-flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" /> Approve
+                      </button>
+                      <button type="button" onClick={() => decideTenant(t.id, "reject")} className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white inline-flex items-center gap-1">
+                        <XCircle className="h-3 w-3" /> Reject
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
             {(data?.tenants || []).length === 0 && <p className="text-xs text-[var(--color-text-muted)]">No active tenants yet.</p>}
           </div>
         )}
 
+        {/* FINANCIAL TRANSPARENCY — OFFICIAL INR + OVERSEAS INDICATIVE FX + PDF */}
         {tab === "rent" && (
-          <div className="card-premium p-5 space-y-2">
-            <h2 className="text-sm font-extrabold">Rent Payments &amp; INR Statements</h2>
-            {(data?.rent_payments || []).map((r: any) => (
-              <div key={r.id} className="border-t pt-3 flex justify-between text-xs">
-                <div><p className="font-bold">{r.billing_month} ({r.receipt_code})</p><p className="text-[var(--color-text-muted)]">Due: {r.due_date}</p></div>
-                <div className="text-right"><p className="font-extrabold">₹{Math.round(r.amount_inr).toLocaleString("en-IN")}</p><span className="uppercase text-[10px] font-bold">{r.status}</span></div>
+          <div className="space-y-4">
+            <div className="card-premium p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-extrabold flex items-center gap-1.5"><Globe className="h-4 w-4 text-indigo-600" /> Financial Transparency Statement</h2>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">Official accounting currency is INR (₹). Overseas currency estimates are indicative only.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex rounded-xl border p-0.5 text-[11px] font-bold" style={{ borderColor: "var(--color-border)" }}>
+                    {FX_CURRENCIES.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setFxCurrency(c)}
+                        className={`rounded-lg px-2.5 py-1 ${fxCurrency === c ? "bg-indigo-600 text-white" : "text-[var(--color-text-muted)]"}`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                  <a
+                    href={`${API_V1}/property-management/owner/financial-statement/pdf${fxCurrency === "INR" ? "" : `?display_currency=${fxCurrency}`}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-gradient-primary !py-1.5 text-xs"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Statement PDF
+                  </a>
+                </div>
               </div>
-            ))}
-            {(data?.rent_payments || []).length === 0 && <p className="text-xs text-[var(--color-text-muted)]">No rent records yet.</p>}
+
+              {statement?.summary_inr && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    { label: "Expected Rent", inr: statement.summary_inr.expected_monthly_rent_inr, fx: null },
+                    { label: "Rent Received", inr: statement.summary_inr.rent_received_inr, fx: statement.indicative_fx_estimates?.[fxCurrency]?.rent_received },
+                    { label: "Pending / Overdue", inr: statement.summary_inr.pending_overdue_rent_inr, fx: null },
+                    { label: "Security Deposits", inr: statement.summary_inr.security_deposit_held_inr, fx: null },
+                    { label: "Maintenance Costs", inr: statement.summary_inr.maintenance_expenses_inr, fx: null },
+                    { label: "Net Rental Income", inr: statement.summary_inr.net_rental_income_inr, fx: statement.indicative_fx_estimates?.[fxCurrency]?.net_rental_income },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-xl border p-3 bg-[var(--color-surface)]" style={{ borderColor: "var(--color-border)" }}>
+                      <p className="text-[10px] font-bold uppercase text-[var(--color-text-muted)]">{item.label}</p>
+                      <p className="mt-1 text-sm font-extrabold">₹{Math.round(item.inr || 0).toLocaleString("en-IN")}</p>
+                      {fxCurrency !== "INR" && item.fx !== null && item.fx !== undefined && (
+                        <p className="text-[11px] font-semibold text-indigo-600">≈ {fxCurrency} {Number(item.fx).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="card-premium p-5 space-y-2">
+              <h3 className="text-sm font-extrabold">Rent Payment Ledger</h3>
+              {(data?.rent_payments || []).map((r: any) => (
+                <div key={r.id} className="border-t pt-3 flex justify-between text-xs">
+                  <div><p className="font-bold">{r.billing_month} ({r.receipt_code})</p><p className="text-[var(--color-text-muted)]">Due: {r.due_date}</p></div>
+                  <div className="text-right"><p className="font-extrabold">₹{Math.round(r.amount_inr).toLocaleString("en-IN")}</p><span className="uppercase text-[10px] font-bold">{r.status}</span></div>
+                </div>
+              ))}
+              {(data?.rent_payments || []).length === 0 && <p className="text-xs text-[var(--color-text-muted)]">No rent records yet.</p>}
+            </div>
           </div>
         )}
 
+        {/* MAINTENANCE WITH QUOTATION APPROVAL & COMPLETION REVIEW */}
         {tab === "maintenance" && (
           <div className="space-y-4">
             {(data?.properties || []).length > 0 && (
@@ -333,20 +635,37 @@ export default function OwnerPropertyServicesPage() {
             )}
             {(data?.maintenance_requests || []).map((m: any) => (
               <div key={m.id} className="card-premium p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
+                <div className="space-y-0.5">
                   <p className="font-extrabold">{m.request_code} — {m.title} ({m.category})</p>
-                  <p className="text-[var(--color-text-muted)]">Est. Cost: ₹{Math.round(m.estimated_cost_inr).toLocaleString("en-IN")} • Status: <strong>{m.status.replace(/_/g, " ")}</strong></p>
+                  <p className="text-[var(--color-text-muted)]">
+                    Quotation: ₹{Math.round(m.estimated_cost_inr).toLocaleString("en-IN")}
+                    {m.final_invoice_inr ? ` • Final Invoice: ₹${Math.round(m.final_invoice_inr).toLocaleString("en-IN")}` : ""} • Status: <strong className="uppercase">{m.status.replace(/_/g, " ")}</strong>
+                  </p>
+                  {m.completion_notes && <p className="text-[11px] text-emerald-700">Provider Notes: {m.completion_notes}</p>}
                 </div>
-                {!m.owner_expense_approved && m.estimated_cost_inr > 0 && (
-                  <button type="button" onClick={() => approveExpense(m.id)} className="btn-gradient-emerald !py-1.5 text-xs">
-                    Approve Expense
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {!m.owner_expense_approved && m.estimated_cost_inr > 0 && (
+                    <button type="button" onClick={() => approveExpense(m.id)} className="btn-gradient-emerald !py-1.5 text-xs">
+                      Approve Quotation
+                    </button>
+                  )}
+                  {m.status === "awaiting_owner_review" && (
+                    <>
+                      <button type="button" onClick={() => reviewMaintenanceCompletion(m.id, "approve_close")} className="btn-gradient-primary !py-1.5 text-xs">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve Completion &amp; Close
+                      </button>
+                      <button type="button" onClick={() => reviewMaintenanceCompletion(m.id, "request_rework")} className="btn-outline-light !py-1.5 text-xs text-rose-600">
+                        Request Rework
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         )}
 
+        {/* INSPECTIONS */}
         {tab === "inspections" && (
           <div className="space-y-3">
             {(data?.inspections || []).map((i: any) => (
@@ -364,6 +683,7 @@ export default function OwnerPropertyServicesPage() {
           </div>
         )}
 
+        {/* PRIVATE VAULT */}
         {tab === "documents" && (
           <div className="space-y-3">
             {(data?.documents || []).map((d: any) => (

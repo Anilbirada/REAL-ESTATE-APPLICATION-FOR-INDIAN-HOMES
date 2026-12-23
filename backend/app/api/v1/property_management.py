@@ -43,6 +43,7 @@ from app.models.property_management import (
 from app.models.users import User
 from app.services.audit import log_audit, send_notification
 from app.services.pdf_generator import generate_rental_agreement_pdf, build_simple_pdf
+from app.api.v1.nri_advanced import record_property_activity
 
 router = APIRouter(tags=["NRI & Property Management"])
 
@@ -327,19 +328,30 @@ def owner_pm_overview(current_user: User = Depends(get_current_user), db: Sessio
     docs = db.scalars(select(PropertyServiceDocument).where(PropertyServiceDocument.owner_user_id == current_user.id).order_by(PropertyServiceDocument.created_at.desc())).all()
     agreements = db.scalars(select(ManagedRentalAgreement).where(ManagedRentalAgreement.owner_user_id == current_user.id).order_by(ManagedRentalAgreement.created_at.desc())).all()
 
+    today = date.today()
+    expiring_cutoff = today + timedelta(days=60)
+    pending_tenant_approvals = sum(1 for t in tenants if getattr(t, "owner_approval_status", "pending") == "pending")
+    pending_maint_approvals = sum(1 for m in requests if m.status in ("awaiting_owner_approval", "awaiting_owner_review"))
+    agreements_awaiting_action = sum(1 for a in agreements if a.status in ("awaiting_owner_approval", "awaiting_owner_signature"))
+
     return {
         "summary": {
             "total_properties": len(cases),
             "available_properties": sum(1 for c in cases if c.status == "available"),
             "rented_properties": sum(1 for c in cases if c.status == "rented"),
+            "vacant_properties": sum(1 for c in cases if c.status in ("available", "vacant")),
             "under_maintenance": sum(1 for c in cases if c.status == "under_maintenance"),
             "total_tenants": len([t for t in tenants if t.status == "active"]),
             "active_agreements": sum(1 for a in agreements if a.status == "completed"),
-            "agreements_awaiting_action": sum(1 for a in agreements if a.status in ("awaiting_owner_approval", "awaiting_owner_signature")),
+            "agreements_awaiting_action": agreements_awaiting_action,
             "monthly_expected_rent_inr": sum(float(c.monthly_expected_rent_inr) for c in cases if c.status == "rented"),
             "received_rent_inr": sum(float(r.paid_amount_inr) for r in rents if r.status == "paid"),
             "pending_rent_inr": sum(float(r.amount_inr) - float(r.paid_amount_inr) for r in rents if r.status in ("pending", "overdue", "partial")),
             "pending_maintenance": sum(1 for m in requests if m.status not in ("closed", "cancelled", "completed")),
+            "pending_owner_approvals": agreements_awaiting_action + pending_tenant_approvals + pending_maint_approvals,
+            "upcoming_agreement_expirations": sum(
+                1 for a in agreements if a.status == "completed" and a.end_date and today <= a.end_date <= expiring_cutoff
+            ),
             "upcoming_inspections": sum(1 for i in inspections if i.status == "scheduled"),
         },
         "properties": [
@@ -354,6 +366,11 @@ def owner_pm_overview(current_user: User = Depends(get_current_user), db: Sessio
                 "monthly_expected_rent_inr": float(c.monthly_expected_rent_inr),
                 "ownership_verified": c.ownership_verified,
                 "country_of_residence": c.country_of_residence,
+                "overseas_address": c.overseas_address,
+                "overseas_phone": c.overseas_phone,
+                "auto_approve_budget_inr": float(c.auto_approve_budget_inr or 0),
+                "approval_threshold_inr": float(c.approval_threshold_inr or 0),
+                "emergency_maintenance_allowed": bool(c.emergency_maintenance_allowed),
                 "assigned_manager_name": c.assigned_manager.full_name if c.assigned_manager else "Assigning Bengaluru Manager",
             }
             for c in cases
@@ -364,6 +381,8 @@ def owner_pm_overview(current_user: User = Depends(get_current_user), db: Sessio
                 "case_id": t.case_id,
                 "full_name": t.full_name,
                 "verification_status": t.verification_status,
+                "owner_approval_status": t.owner_approval_status,
+                "owner_approval_notes": t.owner_approval_notes,
                 "lease_start_date": str(t.lease_start_date) if t.lease_start_date else None,
                 "lease_end_date": str(t.lease_end_date) if t.lease_end_date else None,
                 "monthly_rent_inr": float(t.monthly_rent_inr),
@@ -407,7 +426,10 @@ def owner_pm_overview(current_user: User = Depends(get_current_user), db: Sessio
                 "title": m.title,
                 "description": m.description,
                 "estimated_cost_inr": float(m.estimated_cost_inr),
+                "final_invoice_inr": float(m.final_invoice_inr) if m.final_invoice_inr is not None else None,
                 "owner_expense_approved": m.owner_expense_approved,
+                "owner_completion_approved": m.owner_completion_approved,
+                "completion_notes": m.completion_notes,
                 "status": m.status,
                 "created_at": m.created_at,
             }
@@ -449,6 +471,18 @@ def owner_register_managed_property(
         ownership_verified=False,  # Never auto-verified
     )
     db.add(c)
+    db.flush()
+    record_property_activity(
+        db,
+        owner_user_id=current_user.id,
+        actor=current_user,
+        case_id=c.id,
+        event_type="property.registered",
+        title=f"Property registered for NRI management: {c.property_title}",
+        details=f"{c.locality}, Bengaluru ({c.case_code})",
+        entity_type="managed_property_case",
+        entity_id=c.id,
+    )
     db.commit()
     db.refresh(c)
     return {"id": c.id, "case_code": c.case_code, "status": c.status}
@@ -491,6 +525,16 @@ def owner_approve_maintenance_expense(
     req.owner_expense_approved = True
     if req.status == "awaiting_owner_approval":
         req.status = "approved"
+    record_property_activity(
+        db,
+        owner_user_id=req.owner_user_id,
+        actor=current_user,
+        case_id=req.case_id,
+        event_type="maintenance.expense_approved",
+        title=f"Owner approved maintenance quotation for {req.title} (₹{float(req.estimated_cost_inr):,.0f})",
+        entity_type="property_service_request",
+        entity_id=req.id,
+    )
     db.commit()
     return {"id": req.id, "owner_expense_approved": True, "status": req.status}
 
@@ -844,6 +888,18 @@ def admin_add_tenant(
     case.status = "rented"
     case.monthly_expected_rent_inr = payload.monthly_rent_inr
     db.add(t)
+    db.flush()
+    record_property_activity(
+        db,
+        owner_user_id=case.owner_user_id,
+        actor=current_user,
+        case_id=case.id,
+        event_type="tenant.application_added",
+        title=f"Tenant profile added: {t.full_name} (verification: {t.verification_status})",
+        details=f"Monthly rent ₹{float(t.monthly_rent_inr):,.0f}",
+        entity_type="managed_tenant",
+        entity_id=t.id,
+    )
     db.commit()
     db.refresh(t)
     return {"id": t.id, "full_name": t.full_name, "status": t.status}
@@ -869,6 +925,20 @@ def admin_add_rent_record(
         verified_by_user_id=current_user.id if payload.status == "paid" else None,
     )
     db.add(rec)
+    db.flush()
+    case = db.get(ManagedPropertyCase, payload.case_id)
+    if case:
+        record_property_activity(
+            db,
+            owner_user_id=case.owner_user_id,
+            actor=current_user,
+            case_id=case.id,
+            event_type="rent.recorded",
+            title=f"Rent record {rec.billing_month}: {rec.status.upper()} (₹{float(rec.paid_amount_inr or rec.amount_inr):,.0f})",
+            details=f"Receipt {rec.receipt_code}",
+            entity_type="rental_payment_record",
+            entity_id=rec.id,
+        )
     db.commit()
     db.refresh(rec)
     return {"id": rec.id, "receipt_code": rec.receipt_code, "status": rec.status}
@@ -892,6 +962,20 @@ def admin_schedule_inspection(
         completed_at=datetime.now(timezone.utc) if payload.status == "completed" else None,
     )
     db.add(ins)
+    db.flush()
+    case = db.get(ManagedPropertyCase, payload.case_id)
+    if case:
+        record_property_activity(
+            db,
+            owner_user_id=case.owner_user_id,
+            actor=current_user,
+            case_id=case.id,
+            event_type="inspection.recorded",
+            title=f"Property inspection ({ins.inspection_type}) — {ins.status}",
+            details=f"Inspector: {ins.inspector_name} ({ins.inspection_code})",
+            entity_type="property_inspection",
+            entity_id=ins.id,
+        )
     db.commit()
     db.refresh(ins)
     return {"id": ins.id, "inspection_code": ins.inspection_code, "status": ins.status}
@@ -1069,6 +1153,17 @@ def admin_create_rental_agreement(
         db.add(s)
 
     db.add(AgreementAuditLog(agreement_id=ag.id, actor_user_id=current_user.id, actor_label=current_user.full_name, event_type="agreement.created", version=1, details=f"Created {ag_num}"))
+    record_property_activity(
+        db,
+        owner_user_id=ag.owner_user_id,
+        actor=current_user,
+        case_id=ag.case_id,
+        event_type="agreement.created",
+        title=f"Rental agreement draft {ag_num} created and sent for owner approval",
+        details=f"Tenant: {ag.tenant_name} | Rent ₹{float(ag.monthly_rent_inr):,.0f}/mo",
+        entity_type="managed_rental_agreement",
+        entity_id=ag.id,
+    )
     send_notification(
         db,
         user_id=ag.owner_user_id,
@@ -1148,6 +1243,17 @@ def owner_approve_or_request_changes(
         ag.status = "owner_changes_requested"
         ev = "owner.changes_requested"
     db.add(AgreementAuditLog(agreement_id=ag.id, actor_user_id=current_user.id, actor_label=current_user.full_name, event_type=ev, version=ag.version, details=payload.notes))
+    record_property_activity(
+        db,
+        owner_user_id=ag.owner_user_id,
+        actor=current_user,
+        case_id=ag.case_id,
+        event_type=ev,
+        title=f"Owner {'approved' if payload.decision == 'approve' else 'requested changes on'} agreement {ag.agreement_number} (v{ag.version})",
+        details=payload.notes,
+        entity_type="managed_rental_agreement",
+        entity_id=ag.id,
+    )
     db.commit()
     db.refresh(ag)
     return _serialize_agreement(ag, include_tokens=True)
@@ -1168,6 +1274,17 @@ def admin_update_legal_formalities(
         if val is not None:
             setattr(ag, fld, val)
     db.add(AgreementAuditLog(agreement_id=ag.id, actor_user_id=current_user.id, actor_label=current_user.full_name, event_type="legal.formalities_updated", version=ag.version, details=f"estamp={ag.estamp_status}, reg={ag.registration_status}"))
+    record_property_activity(
+        db,
+        owner_user_id=ag.owner_user_id,
+        actor=current_user,
+        case_id=ag.case_id,
+        event_type="legal.formalities_updated",
+        title=f"Legal formalities updated for {ag.agreement_number}: e-Stamp {ag.estamp_status}, Registration {ag.registration_status}",
+        details=ag.estamp_reference,
+        entity_type="managed_rental_agreement",
+        entity_id=ag.id,
+    )
     db.commit()
     db.refresh(ag)
     return _serialize_agreement(ag, include_tokens=True)
@@ -1194,6 +1311,16 @@ def admin_finalise_agreement(
     ag.finalized_at = datetime.now(timezone.utc)
     ag.finalized_by_user_id = current_user.id
     db.add(AgreementAuditLog(agreement_id=ag.id, actor_user_id=current_user.id, actor_label=current_user.full_name, event_type="agreement.finalised", version=ag.version, details="Final immutable PDF locked."))
+    record_property_activity(
+        db,
+        owner_user_id=ag.owner_user_id,
+        actor=current_user,
+        case_id=ag.case_id,
+        event_type="agreement.finalised",
+        title=f"Final immutable PDF generated for {ag.agreement_number} (v{ag.version})",
+        entity_type="managed_rental_agreement",
+        entity_id=ag.id,
+    )
     send_notification(
         db,
         user_id=ag.owner_user_id,
@@ -1282,6 +1409,18 @@ def submit_remote_signature(
             details=f"Method={signer.signature_method}, Hash={ag.document_hash[:16]}",
             ip_address=signer.signer_ip,
         )
+    )
+    record_property_activity(
+        db,
+        owner_user_id=ag.owner_user_id,
+        actor_name_override=f"{signer.signer_name} ({signer.role})",
+        actor_role_override=signer.role,
+        case_id=ag.case_id,
+        event_type="agreement.signed",
+        title=f"{signer.role.capitalize()} signed agreement {ag.agreement_number} (v{ag.version})",
+        details=f"Hash {ag.document_hash[:16]}",
+        entity_type="managed_rental_agreement",
+        entity_id=ag.id,
     )
     db.commit()
     return {

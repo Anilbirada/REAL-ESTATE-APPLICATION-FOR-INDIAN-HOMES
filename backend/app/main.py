@@ -10,7 +10,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n, nri_advanced
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -51,6 +51,22 @@ def _ensure_schema_columns() -> None:
         ],
         "user_profiles": [
             ("preferred_language", "VARCHAR(16) NOT NULL DEFAULT 'en-IN'"),
+        ],
+        "property_management_cases": [
+            ("overseas_address", "TEXT"),
+            ("overseas_phone", "VARCHAR(40)"),
+            ("auto_approve_budget_inr", "NUMERIC(12,2) NOT NULL DEFAULT 2500"),
+            ("approval_threshold_inr", "NUMERIC(12,2) NOT NULL DEFAULT 5000"),
+            ("emergency_maintenance_allowed", f"BOOLEAN NOT NULL DEFAULT {'TRUE' if is_pg else '1'}"),
+        ],
+        "managed_tenants": [
+            ("owner_approval_status", "VARCHAR(30) NOT NULL DEFAULT 'pending'"),
+            ("owner_approval_notes", "TEXT"),
+        ],
+        "property_service_requests": [
+            ("assigned_provider_user_id", "INTEGER"),
+            ("final_invoice_inr", "NUMERIC(12,2)"),
+            ("owner_completion_approved", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
         ],
         "recovery_otps": [
             ("verified_at", ts_type),
@@ -403,6 +419,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(short_term_stays.router, prefix=prefix)
     app.include_router(promo_popups.router, prefix=prefix)
     app.include_router(property_management.router, prefix=prefix)
+    app.include_router(nri_advanced.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])

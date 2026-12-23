@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     LIBRETRANSLATE_URL: str = ""
     LIBRETRANSLATE_API_KEY: str = ""
 
+    # --- WhatsApp Business Cloud API (Meta) ---
+    WHATSAPP_ACCESS_TOKEN: str = ""
+    WHATSAPP_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_API_VERSION: str = "v20.0"
+
     # --- Authentication Mode ---
     # "otp": 100% passwordless mobile OTP-only (default; requires SMS_PROVIDER)
     # "password": temporary free mobile + password mode until SMS/DLT is activated

@@ -73,6 +73,7 @@ from app.models.property_management import (
     ManagedRentalAgreement,
     AgreementSigner,
     AgreementAuditLog,
+    PropertyActivityEvent,
 )
 
 __all__ = [

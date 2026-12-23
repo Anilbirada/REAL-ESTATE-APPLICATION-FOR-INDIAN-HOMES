@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  RefreshCw, FileText, Users, Wrench, ClipboardCheck, Handshake, Download, CheckCircle2, Copy, Plus,
+  RefreshCw, FileText, Users, Wrench, ClipboardCheck, Handshake, Download,
+  CheckCircle2, Copy, Plus, ShieldCheck, MessageCircle, Send,
 } from "lucide-react";
 import { apiFetch, API_V1 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -19,6 +20,7 @@ export default function AdminPropertyManagementPage() {
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [waResult, setWaResult] = useState<{ url?: string; message: string } | null>(null);
 
   const [agForm, setAgForm] = useState({
     owner_user_id: "",
@@ -77,6 +79,18 @@ export default function AdminPropertyManagementPage() {
     await load();
   };
 
+  const verifyOwnership = async (caseId: number) => {
+    setMsg("");
+    setErr("");
+    try {
+      await apiFetch(`/admin/property-management/cases/${caseId}/verify`, { method: "POST", auth: true });
+      setMsg(`Managed property case #${caseId} ownership verified.`);
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to verify ownership.");
+    }
+  };
+
   const createAgreement = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg("");
@@ -96,6 +110,56 @@ export default function AdminPropertyManagementPage() {
       await load();
     } catch (ex: any) {
       setErr(ex?.message || "Failed to create agreement.");
+    }
+  };
+
+  const sendWhatsAppInvite = async (agreementId: number, signerRole: string) => {
+    setMsg("");
+    setErr("");
+    setWaResult(null);
+    try {
+      const res = await apiFetch(`/admin/rental-agreements/${agreementId}/send-whatsapp`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ signer_role: signerRole, base_url: window.location.origin }),
+      });
+      if (res.sent_via_api) {
+        setMsg(`WhatsApp Cloud API delivered signing link to ${signerRole.toUpperCase()}.`);
+      } else {
+        setWaResult({
+          url: res.whatsapp_deep_link,
+          message: `WhatsApp Business Cloud API credentials are not configured yet. Use the secure WhatsApp deep link below to send the ${signerRole.toUpperCase()} invitation directly.`,
+        });
+      }
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to send WhatsApp signing invitation.");
+    }
+  };
+
+  const assignMaintenanceProvider = async (reqId: number) => {
+    const providerIdRaw = prompt("Enter Service Provider User ID:");
+    if (!providerIdRaw) return;
+    const costRaw = prompt("Enter Quotation / Estimated Cost (INR):");
+    setMsg("");
+    setErr("");
+    try {
+      const res = await apiFetch(`/admin/property-management/maintenance/${reqId}/assign-provider`, {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({
+          provider_user_id: Number(providerIdRaw),
+          estimated_cost_inr: costRaw ? Number(costRaw) : undefined,
+        }),
+      });
+      if (res.owner_approval_required) {
+        setMsg(res.message || "Quotation exceeds owner threshold — held for Owner Approval.");
+      } else {
+        setMsg(`Service Provider #${providerIdRaw} assigned to maintenance ticket.`);
+      }
+      await load();
+    } catch (ex: any) {
+      setErr(ex?.message || "Failed to assign service provider.");
     }
   };
 
@@ -140,13 +204,26 @@ export default function AdminPropertyManagementPage() {
             </span>
             <h1 className="mt-1 text-2xl font-extrabold">NRI Property Management &amp; Rental Agreements</h1>
           </div>
-          <button type="button" onClick={load} className="btn-outline-light !py-2 text-xs">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </button>
+          <div className="flex gap-2">
+            <Link href="/provider/jobs" className="btn-outline-light !py-2 text-xs">Provider Portal</Link>
+            <button type="button" onClick={load} className="btn-outline-light !py-2 text-xs">
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </button>
+          </div>
         </div>
 
         {err && <div className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{err}</div>}
         {msg && <div className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-700">{msg}</div>}
+        {waResult && (
+          <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-emerald-900">{waResult.message}</span>
+            {waResult.url && (
+              <a href={waResult.url} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white inline-flex items-center gap-1">
+                <MessageCircle className="h-3.5 w-3.5" /> Open WhatsApp Invite
+              </a>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {[
@@ -166,9 +243,9 @@ export default function AdminPropertyManagementPage() {
         <div className="flex flex-wrap gap-1.5 border-b pb-3" style={{ borderColor: "var(--color-border)" }}>
           {[
             { id: "enquiries", label: "Enquiries", icon: Users },
-            ...(isAdmin ? [{ id: "agreements", label: "Rental Agreements & eSign", icon: FileText }] : []),
+            ...(isAdmin ? [{ id: "agreements", label: "Rental Agreements & WhatsApp", icon: FileText }] : []),
             { id: "cases", label: "Managed Properties", icon: ClipboardCheck },
-            { id: "maintenance", label: "Maintenance", icon: Wrench },
+            { id: "maintenance", label: "Maintenance & Providers", icon: Wrench },
             ...(isAdmin ? [{ id: "partners", label: "Partners", icon: Handshake }] : []),
           ].map((t) => (
             <button
@@ -262,14 +339,22 @@ export default function AdminPropertyManagementPage() {
                   </a>
                   {(a.signers || []).map((s: any) => (
                     s.signing_path && (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => copySigningUrl(s.signing_path, s.role)}
-                        className="btn-outline-light !py-1.5 text-xs"
-                      >
-                        <Copy className="h-3.5 w-3.5" /> Copy {s.role.toUpperCase()} Link ({s.status})
-                      </button>
+                      <React.Fragment key={s.id}>
+                        <button
+                          type="button"
+                          onClick={() => copySigningUrl(s.signing_path, s.role)}
+                          className="btn-outline-light !py-1.5 text-xs"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Copy {s.role.toUpperCase()} Link ({s.status})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sendWhatsAppInvite(a.id, s.role)}
+                          className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp {s.role.toUpperCase()}
+                        </button>
+                      </React.Fragment>
                     )
                   ))}
                   {a.status !== "completed" && (
@@ -286,8 +371,19 @@ export default function AdminPropertyManagementPage() {
         {tab === "cases" && (
           <div className="grid gap-4 sm:grid-cols-2">
             {(data?.cases || []).map((c: any) => (
-              <div key={c.id} className="card-premium p-4 text-xs space-y-1">
-                <p className="font-mono font-bold text-indigo-700">{c.case_code} • {c.status.toUpperCase()}</p>
+              <div key={c.id} className="card-premium p-4 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-mono font-bold text-indigo-700">{c.case_code} • {c.status.toUpperCase()}</p>
+                  {c.ownership_verified ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                      <ShieldCheck className="h-3 w-3" /> Verified
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => verifyOwnership(c.id)} className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                      Verify Ownership
+                    </button>
+                  )}
+                </div>
                 <p className="font-extrabold text-sm">{c.property_title}</p>
                 <p className="text-[var(--color-text-muted)]">Owner: {c.owner_name} ({c.country_of_residence || "India"}) • {c.locality}</p>
               </div>
@@ -298,13 +394,21 @@ export default function AdminPropertyManagementPage() {
         {tab === "maintenance" && (
           <div className="space-y-3">
             {(data?.maintenance || []).map((m: any) => (
-              <div key={m.id} className="card-premium p-4 text-xs flex justify-between items-center">
+              <div key={m.id} className="card-premium p-4 text-xs flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <p className="font-extrabold">{m.request_code} — {m.title} ({m.category})</p>
-                  <p className="text-[var(--color-text-muted)]">Status: {m.status} • Owner Approved: {m.owner_expense_approved ? "Yes" : "No"}</p>
+                  <p className="text-[var(--color-text-muted)]">
+                    Quotation: ₹{Math.round(m.estimated_cost_inr || 0).toLocaleString("en-IN")} • Status: <strong className="uppercase">{m.status.replace(/_/g, " ")}</strong> • Owner Approved: {m.owner_expense_approved ? "Yes" : "No"}
+                  </p>
                 </div>
+                <button type="button" onClick={() => assignMaintenanceProvider(m.id)} className="btn-outline-light !py-1.5 text-xs">
+                  <Send className="h-3.5 w-3.5" /> Assign Provider / Quote
+                </button>
               </div>
             ))}
+            {(data?.maintenance || []).length === 0 && (
+              <div className="card-premium p-6 text-center text-xs text-[var(--color-text-muted)]">No maintenance tickets yet.</div>
+            )}
           </div>
         )}
 
