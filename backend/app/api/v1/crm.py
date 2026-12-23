@@ -9,7 +9,9 @@ from app.core.deps import get_current_user, get_current_user_optional, require_r
 from app.models.users import User
 from app.models.actors import Agent
 from app.models.properties import Property
-from app.models.crm import Enquiry, Lead, LeadActivity, SiteVisit
+from app.models.crm import CrmCustomer, Enquiry, Lead, LeadActivity, SiteVisit
+from app.core.security import normalize_phone
+import uuid
 from app.schemas.schemas import (
     EnquiryCreate,
     LeadCreate,
@@ -22,7 +24,20 @@ from app.services.audit import log_audit, send_notification
 
 router = APIRouter(tags=["CRM & Site Visits"])
 
-VALID_LEAD_STATUSES = {"new", "contacted", "interested", "site_visit_scheduled", "negotiation", "converted", "lost"}
+VALID_LEAD_STATUSES = {
+    "new",
+    "contacted",
+    "qualified",
+    "property_shortlisted",
+    "visit_scheduled",
+    "interested",
+    "site_visit_scheduled",
+    "negotiation",
+    "converted",
+    "lost",
+    "not_interested",
+    "on_hold",
+}
 
 
 # --- Enquiries ---
@@ -41,37 +56,88 @@ def create_enquiry(
         prop.enquiries_count = (prop.enquiries_count or 0) + 1
         assigned_agent_id = prop.agent_id
 
+    # Deduplicate / reuse unified CrmCustomer by normalized phone or email
+    norm_phone = normalize_phone(payload.phone, "+91") or payload.phone.strip()
+    norm_email = payload.email.strip().lower() if payload.email else None
+    customer = db.scalar(
+        select(CrmCustomer).where(
+            or_(
+                CrmCustomer.normalized_phone == norm_phone,
+                CrmCustomer.normalized_email == norm_email if norm_email else False,
+            )
+        )
+    )
+    customer_reused = customer is not None
+    if not customer:
+        customer = CrmCustomer(
+            customer_code=f"IHP-CUST-{uuid.uuid4().hex[:6].upper()}",
+            user_id=current_user.id if current_user else None,
+            assigned_agent_id=assigned_agent_id,
+            full_name=payload.name.strip(),
+            email=norm_email,
+            phone=payload.phone.strip(),
+            normalized_phone=norm_phone,
+            normalized_email=norm_email,
+            customer_type="tenant" if (prop and prop.listing_type == "rent") else "buyer",
+            property_interest=prop.listing_type if prop else "buy",
+            preferred_location=prop.locality if prop else "Bengaluru",
+            budget_max_inr=float(prop.price_inr) if prop else None,
+            is_demo=False,
+        )
+        db.add(customer)
+        db.flush()
+
     enquiry = Enquiry(
         property_id=payload.property_id,
         user_id=current_user.id if current_user else None,
+        customer_id=customer.id,
         assigned_agent_id=assigned_agent_id,
         name=payload.name.strip(),
         email=payload.email.lower(),
         phone=payload.phone.strip(),
         enquiry_type=payload.enquiry_type,
+        preferred_contact_method="whatsapp" if payload.enquiry_type == "whatsapp" else "phone",
+        source="property_enquiry" if payload.property_id else "website",
         message=payload.message.strip(),
         status="new",
+        is_demo=False,
     )
     db.add(enquiry)
     db.flush()
 
-    # Automatically create a CRM Lead
+    # Automatically create a linked CRM Lead + Activity
     lead = Lead(
+        lead_code=f"IHP-LD-{uuid.uuid4().hex[:6].upper()}",
         enquiry_id=enquiry.id,
+        customer_id=customer.id,
         property_id=payload.property_id,
         buyer_user_id=current_user.id if current_user else None,
         assigned_agent_id=assigned_agent_id,
         customer_name=enquiry.name,
         customer_email=enquiry.email,
         customer_phone=enquiry.phone,
-        source=payload.enquiry_type if payload.enquiry_type in {"whatsapp", "call"} else "website",
+        customer_type=customer.customer_type,
+        listing_purpose=prop.listing_type if prop else "buy",
+        property_type=prop.category if prop else None,
+        preferred_location=prop.locality if prop else "Bengaluru",
+        source=payload.enquiry_type if payload.enquiry_type in {"whatsapp", "call"} else ("property_enquiry" if payload.property_id else "website"),
         status="new",
         priority="high" if payload.property_id else "medium",
-        preferred_city=prop.city_name if prop else None,
+        preferred_city=prop.city_name if prop else "Bengaluru",
         budget_inr=float(prop.price_inr) if prop else None,
         notes=enquiry.message,
+        is_demo=False,
     )
     db.add(lead)
+    db.flush()
+    db.add(
+        LeadActivity(
+            lead_id=lead.id,
+            actor_user_id=current_user.id if current_user else None,
+            activity_type="enquiry_linked",
+            content=f"Auto-created from {enquiry.enquiry_type} enquiry" + (f" for {prop.title}" if prop else "") + (" (existing customer reused)" if customer_reused else ""),
+        )
+    )
 
     # Notify agent or owner
     if prop and prop.agent and prop.agent.user_id:
@@ -98,6 +164,8 @@ def create_enquiry(
     return {
         "id": enquiry.id,
         "lead_id": lead.id,
+        "customer_id": customer.id,
+        "customer_reused": customer_reused,
         "status": enquiry.status,
         "message": "Your enquiry has been received. Our team will contact you shortly.",
     }

@@ -30,12 +30,17 @@ const SERVICES = [
 ];
 
 const WHY_CHOOSE = [
-  { icon: ShieldCheck, title: "Verified Tenant Search", desc: "End-to-end tenant sourcing, identity & background checks, and owner approval before onboarding." },
-  { icon: Wallet, title: "Rent Collection Assistance", desc: "Structured INR rent tracking, payment reminders, verified receipts, and monthly owner statements." },
-  { icon: ClipboardCheck, title: "Property Inspection", desc: "Scheduled move-in, periodic, and move-out Bengaluru site inspections with photo-backed PDF reports." },
-  { icon: Wrench, title: "Home Maintenance", desc: "Plumbing, electrical, painting, cleaning & appliance repairs with transparent quotes approved by you first." },
-  { icon: FileText, title: "Documentation Assistance", desc: "Remote rental agreements, online digital signing, Karnataka e-Stamping & registration coordination." },
-  { icon: UserCheck, title: "Dedicated Property Manager", desc: "One local Bengaluru relationship manager keeping you updated from anywhere in the world." },
+  { icon: Building2, title: "Property Management", desc: "End-to-end Bengaluru property care with a dedicated local relationship manager." },
+  { icon: ShieldCheck, title: "Buy Property", desc: "Verified Bengaluru residential & investment properties with remote legal due diligence." },
+  { icon: Globe2, title: "Rent Property", desc: "Zero-brokerage rental marketing, tenant screening, and fast occupancy." },
+  { icon: UserCheck, title: "Tenant Management", desc: "KYC verification, background checks, and remote owner approval before move-in." },
+  { icon: FileText, title: "Rental Agreements", desc: "Drafting, versioned owner review, Karnataka e-Stamping & registration workflows." },
+  { icon: CheckCircle2, title: "Online Digital Signing", desc: "Mobile-friendly remote signing links with version lock and SHA-256 audit trail." },
+  { icon: Wallet, title: "Rent Management", desc: "Structured INR rent tracking, verified receipts, overdue reminders & statements." },
+  { icon: Wrench, title: "Property Maintenance", desc: "Painting, plumbing, electrical & cleaning with upfront quotes approved by you first." },
+  { icon: ClipboardCheck, title: "Property Inspections", desc: "Scheduled move-in, periodic & move-out inspections with photo-backed PDF reports." },
+  { icon: Wallet, title: "Financial Reports", desc: "Official INR net rental income statements with indicative GBP/USD/AED/SGD display." },
+  { icon: ShieldCheck, title: "Legal Document Management", desc: "Private encrypted document vault for deeds, agreements, receipts & inspection PDFs." },
 ];
 
 export default function PropertyManagementLanding() {
@@ -120,20 +125,29 @@ export default function PropertyManagementLanding() {
                 <Globe2 className="h-4 w-4" /> Indian Homes NRI &amp; Property Management • Bengaluru
               </span>
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight">
-                Your Property in Bengaluru. Managed with Care, From Anywhere.
+                MANAGE YOUR INDIAN PROPERTY FROM ANYWHERE IN THE WORLD.
               </h1>
+              <p className="text-base sm:text-lg font-bold text-amber-300">
+                &ldquo;Your Property in India. Our Responsibility. Your Control From Anywhere.&rdquo;
+              </p>
               <p className="text-sm sm:text-base text-slate-100/90 leading-relaxed max-w-2xl">
-                Own a property in Bengaluru but live somewhere else? Indian Homes Properties helps you manage your property with tenant verification, rent management, remote rental agreements, digital signing, property inspections, maintenance, and dedicated local assistance.
+                Complete Bengaluru NRI Property Management: Buy, Rent, Verified Tenant Management, Remote Rental Agreements, Online Digital Signing, Rent Management, Owner-Approved Maintenance, Inspections, Financial Reports &amp; Legal Document Vault.
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link href="/my-property-services" className="btn-gradient-emerald !px-5 !py-3 text-xs sm:text-sm font-extrabold">
-                  <Building2 className="h-4 w-4" /> Open Owner / NRI Dashboard
+                  <Building2 className="h-4 w-4" /> GET STARTED – NRI PROPERTY MANAGEMENT
+                </Link>
+                <Link href="/register?next=/my-property-services" className="rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-xs sm:text-sm font-extrabold text-amber-200 backdrop-blur-sm transition hover:bg-amber-400/30">
+                  NRI Owner Register / Login
+                </Link>
+                <Link href="/nri-demo" className="rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-xs sm:text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/20">
+                  NRI Demo Mode (5 Sample Cases)
                 </Link>
                 <button
                   type="button"
                   onClick={() => setPartnerOpen(true)}
-                  className="rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-xs sm:text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/20 inline-flex items-center gap-2"
+                  className="rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-xs sm:text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/20 inline-flex items-center gap-2"
                 >
                   <Handshake className="h-4 w-4" /> Become a Partner
                 </button>

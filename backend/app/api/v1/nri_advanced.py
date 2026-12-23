@@ -31,6 +31,7 @@ from app.models.property_management import (
     ManagedTenant,
     RentalPaymentRecord,
     PropertyServiceRequest,
+    PropertyInspection,
     ManagedRentalAgreement,
     AgreementSigner,
     AgreementAuditLog,
@@ -39,6 +40,11 @@ from app.models.property_management import (
 from app.models.users import User
 from app.services.audit import log_audit, send_notification
 from app.services.pdf_generator import build_simple_pdf
+from app.services.nri_demo_seed import (
+    NRI_TEST_DATASETS,
+    seed_five_nri_test_datasets,
+    clear_five_nri_test_datasets,
+)
 
 router = APIRouter(tags=["NRI Advanced Operations"])
 
@@ -515,10 +521,14 @@ def send_agreement_whatsapp_invite(
     wa_deep_link = f"https://wa.me/{digits}?text={urllib.parse.quote(msg_text)}" if digits else None
 
     sent_via_api = False
+    is_demo_agreement = (ag.agreement_number or "").startswith("IHP-RA-DEMO-")
     provider_configured = bool(settings.WHATSAPP_ACCESS_TOKEN and settings.WHATSAPP_PHONE_NUMBER_ID)
     api_error = None
 
-    if provider_configured and digits:
+    # Safety: NEVER send real WhatsApp messages for demo/test agreements
+    if is_demo_agreement:
+        api_error = "DEMO NOTIFICATION – NOT SENT"
+    elif provider_configured and digits:
         endpoint = f"https://graph.facebook.com/{settings.WHATSAPP_API_VERSION}/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
         req_body = json.dumps(
             {
@@ -696,3 +706,131 @@ def owner_financial_statement_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="indian-homes-financial-statement.pdf"'},
     )
+
+
+# ==============================================================================
+# 8. NRI DEMO MODE & 5 REALISTIC TEST DATASETS (ISOLATED SANDBOX)
+# ==============================================================================
+class NriDemoSimulateRequest(BaseModel):
+    case_code: str = Field(pattern="^IHP-TEST-NRI-00[1-5]$")
+    action: str = Field(pattern="^(simulate_signature|simulate_payment|simulate_whatsapp|approve_demo_tenant|approve_demo_maintenance)$")
+
+
+@router.post("/nri-demo/seed")
+def seed_nri_demo_datasets(
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+    db: Session = Depends(get_db),
+):
+    res = seed_five_nri_test_datasets(db)
+    log_audit(db, user_id=current_user.id, action="nri_demo.seed", entity_type="nri_demo", details=f"count={res['count']}")
+    db.commit()
+    return res
+
+
+@router.delete("/nri-demo/clear")
+def clear_nri_demo_datasets(
+    current_user: User = Depends(require_roles(*ADMIN_ROLES)),
+    db: Session = Depends(get_db),
+):
+    res = clear_five_nri_test_datasets(db)
+    log_audit(db, user_id=current_user.id, action="nri_demo.clear", entity_type="nri_demo", details=str(res["deleted"]))
+    db.commit()
+    return res
+
+
+@router.get("/nri-demo/overview")
+def get_nri_demo_overview(
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+    db: Session = Depends(get_db),
+):
+    demo_codes = [d["case_code"] for d in NRI_TEST_DATASETS]
+    cases = db.scalars(select(ManagedPropertyCase).where(ManagedPropertyCase.case_code.in_(demo_codes)).order_by(ManagedPropertyCase.case_code)).all()
+    items = []
+    for c in cases:
+        tenants = db.scalars(select(ManagedTenant).where(ManagedTenant.case_id == c.id)).all()
+        ags = db.scalars(select(ManagedRentalAgreement).where(ManagedRentalAgreement.case_id == c.id)).all()
+        maints = db.scalars(select(PropertyServiceRequest).where(PropertyServiceRequest.case_id == c.id)).all()
+        insps = db.scalars(select(PropertyInspection).where(PropertyInspection.case_id == c.id)).all()
+        rents = db.scalars(select(RentalPaymentRecord).where(RentalPaymentRecord.case_id == c.id)).all()
+        tl = db.scalars(select(PropertyActivityEvent).where(PropertyActivityEvent.case_id == c.id).order_by(PropertyActivityEvent.created_at.desc()).limit(10)).all()
+        ag = ags[0] if ags else None
+        owner_signer = next((s for s in (ag.signers if ag else []) if s.role == "owner"), None)
+        items.append({
+            "label": "TEST DATA",
+            "case_id": c.id,
+            "case_code": c.case_code,
+            "owner_user_id": c.owner_user_id,
+            "owner_name": c.owner.full_name if c.owner else "",
+            "country": c.country_of_residence,
+            "overseas_address": c.overseas_address,
+            "property_title": c.property_title,
+            "locality": c.locality,
+            "address": c.address,
+            "expected_rent_inr": float(c.monthly_expected_rent_inr or 0),
+            "status": c.status,
+            "tenant": {
+                "id": tenants[0].id,
+                "full_name": tenants[0].full_name,
+                "security_deposit_inr": float(tenants[0].security_deposit_inr or 0),
+                "owner_approval_status": tenants[0].owner_approval_status,
+                "verification_status": tenants[0].verification_status,
+            } if tenants else None,
+            "agreement": {
+                "id": ag.id,
+                "agreement_number": ag.agreement_number,
+                "status": ag.status,
+                "owner_signing_path": f"/sign-agreement/{owner_signer.signing_token}" if owner_signer else None,
+            } if ag else None,
+            "maintenance": [{"id": m.id, "request_code": m.request_code, "title": m.title, "estimated_cost_inr": float(m.estimated_cost_inr or 0), "status": m.status, "owner_expense_approved": m.owner_expense_approved} for m in maints],
+            "inspections": [{"id": i.id, "inspection_code": i.inspection_code, "scheduled_date": str(i.scheduled_date), "status": i.status} for i in insps],
+            "rent_records": [{"id": r.id, "receipt_code": r.receipt_code, "amount_inr": float(r.amount_inr or 0), "status": r.status, "payment_reference": r.payment_reference} for r in rents],
+            "timeline": [{"id": e.id, "title": e.title, "event_type": e.event_type, "created_at": e.created_at} for e in tl],
+        })
+    return {
+        "mode": "NRI_DEMO_MODE",
+        "seeded_count": len(items),
+        "safety_banners": {
+            "signature": "DEMO SIGNATURE – NOT LEGALLY VALID",
+            "payment": "DEMO TRANSACTION – NOT A REAL PAYMENT",
+            "notification": "DEMO NOTIFICATION – NOT SENT",
+        },
+        "datasets": items,
+    }
+
+
+@router.post("/nri-demo/simulate")
+def simulate_nri_demo_action(
+    payload: NriDemoSimulateRequest,
+    current_user: User = Depends(require_roles(*STAFF_ROLES)),
+    db: Session = Depends(get_db),
+):
+    """Execute strictly isolated demo actions with mandatory non-legal / non-payment / non-sent watermarks."""
+    case = db.scalar(select(ManagedPropertyCase).where(ManagedPropertyCase.case_code == payload.case_code))
+    if not case:
+        raise HTTPException(status_code=404, detail="Demo dataset not seeded yet. Seed the 5 NRI test datasets first.")
+
+    if payload.action == "simulate_signature":
+        banner = "DEMO SIGNATURE – NOT LEGALLY VALID"
+        record_property_activity(db, owner_user_id=case.owner_user_id, actor=current_user, case_id=case.id, event_type="demo.signature_simulated", title=f"[TEST DATA] Simulated signature ({banner})")
+    elif payload.action == "simulate_payment":
+        banner = "DEMO TRANSACTION – NOT A REAL PAYMENT"
+        record_property_activity(db, owner_user_id=case.owner_user_id, actor=current_user, case_id=case.id, event_type="demo.payment_simulated", title=f"[TEST DATA] Simulated rent payment ({banner})")
+    elif payload.action == "simulate_whatsapp":
+        banner = "DEMO NOTIFICATION – NOT SENT"
+        record_property_activity(db, owner_user_id=case.owner_user_id, actor=current_user, case_id=case.id, event_type="demo.whatsapp_simulated", title=f"[TEST DATA] Simulated WhatsApp invite ({banner})")
+    elif payload.action == "approve_demo_tenant":
+        banner = "DEMO APPROVAL – TEST DATA ONLY"
+        t = db.scalar(select(ManagedTenant).where(ManagedTenant.case_id == case.id))
+        if t:
+            t.owner_approval_status = "approved"
+        record_property_activity(db, owner_user_id=case.owner_user_id, actor=current_user, case_id=case.id, event_type="demo.tenant_approved", title=f"[TEST DATA] Demo tenant approved ({banner})")
+    else:
+        banner = "DEMO TRANSACTION – NOT A REAL PAYMENT"
+        m = db.scalar(select(PropertyServiceRequest).where(PropertyServiceRequest.case_id == case.id))
+        if m:
+            m.owner_expense_approved = True
+            m.status = "approved"
+        record_property_activity(db, owner_user_id=case.owner_user_id, actor=current_user, case_id=case.id, event_type="demo.maintenance_approved", title=f"[TEST DATA] Demo painting quotation approved ({banner})")
+
+    db.commit()
+    return {"simulated": True, "case_code": case.case_code, "action": payload.action, "watermark": banner}

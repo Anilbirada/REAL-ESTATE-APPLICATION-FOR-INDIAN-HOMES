@@ -10,7 +10,7 @@ from app.models.properties import (
     PropertyComparison,
     Review,
 )
-from app.models.crm import Enquiry, Lead, LeadActivity, SiteVisit, Message
+from app.models.crm import CrmCustomer, Enquiry, Lead, LeadActivity, CrmFollowUp, SiteVisit, Message
 from app.models.transactions import (
     Booking,
     Transaction,

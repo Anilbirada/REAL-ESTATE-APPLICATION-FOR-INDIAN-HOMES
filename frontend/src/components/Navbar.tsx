@@ -19,6 +19,7 @@ const PRIMARY_NAV_LINKS = [
   { href: "/properties?is_resale=true", i18nKey: "common.nav.sale", key: "sale" },
   { href: "/properties?listing_type=rent", i18nKey: "common.nav.rent", key: "rent" },
   { href: "/properties?property_group=commercial", i18nKey: "common.nav.commercial", key: "commercial" },
+  { href: "/nri-property-management", i18nKey: "common.nav.nriMgmt", key: "nri" },
   { href: "/short-term-stays", i18nKey: "common.nav.shortTermStay", key: "sts" },
   { href: "/properties?company_managed=true", i18nKey: "common.nav.managedByUs", key: "managed" },
 ];
@@ -304,6 +305,24 @@ export default function Navbar() {
                   >
                     <LayoutDashboard className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {t("common.nav.dashboard")}
                   </Link>
+                  {["super_admin", "admin", "sales_manager", "property_manager", "agent"].includes(user.role || "") && (
+                    <>
+                      <Link
+                        href="/executive-dashboard"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--color-surface)]"
+                      >
+                        <TrendingUp className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> Executive Dashboard
+                      </Link>
+                      <Link
+                        href="/crm"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--color-surface)]"
+                      >
+                        <Sparkles className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> Enterprise CRM
+                      </Link>
+                    </>
+                  )}
                   <Link
                     href="/my-property-services"
                     onClick={() => setMenuOpen(false)}
