@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Building2, Mail, MapPin, Phone, ShieldCheck, Facebook, Instagram, Youtube, Linkedin, MessageCircle, Clock } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const BENGALURU_REGIONS = [
   { name: "North Bengaluru", slug: "north" },
@@ -25,6 +26,7 @@ const POPULAR_LOCALITIES = [
 export default function Footer() {
   const { theme } = useTheme();
   const { config } = useSiteConfig();
+  const { t } = useLanguage();
   const isDarkFooter = theme !== "minimal-white";
 
   const whatsappHref = config.whatsapp_number
@@ -55,7 +57,7 @@ export default function Footer() {
               <img src="/logo.png" alt={config.brand_name} className="h-12 w-auto object-contain" />
             </span>
             <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--color-footer-muted)" }}>
-              Find Your Property. Deal Directly. 0% Brokerage on direct owner listings across all 5 regions and 109 localities of Bengaluru.
+              {t("common.footer.tagline")}
             </p>
             <div
               className="mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
@@ -66,12 +68,12 @@ export default function Footer() {
               }}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              Bengaluru, Karnataka • RERA-Ready
+              {t("common.footer.reraBadge")}
             </div>
 
             {/* Social Media Integration */}
             <div className="mt-5">
-              <p className="text-xs font-bold uppercase tracking-wider mb-2.5">Follow Us</p>
+              <p className="text-xs font-bold uppercase tracking-wider mb-2.5">{t("common.footer.followUs")}</p>
               <div className="flex flex-wrap gap-2">
                 {socialItems.map((s) =>
                   s.url ? (
@@ -106,16 +108,16 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider">Explore {config.brand_name}</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider">{t("common.footer.explore")} {config.brand_name}</h3>
             <ul className="mt-4 space-y-2 text-sm" style={{ color: "var(--color-footer-muted)" }}>
               <li>
                 <Link href="/properties/bengaluru" className="font-semibold hover:underline" style={{ color: "var(--color-accent)" }}>
-                  All Bengaluru Properties
+                  {t("common.footer.allBengaluruProperties")}
                 </Link>
               </li>
               <li>
                 <Link href="/projects" className="transition hover:underline">
-                  Newly Launched Projects
+                  {t("common.footer.newProjects")}
                 </Link>
               </li>
               <li>

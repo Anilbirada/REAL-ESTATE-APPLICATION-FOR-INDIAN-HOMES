@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 const TabLoader = () => <div className="h-64 animate-pulse rounded-2xl bg-slate-200/70" />;
 
@@ -33,6 +35,7 @@ const AdminUsersTab = dynamic(() => import("@/components/dashboard/OperationsTab
 
 function DashboardInner() {
   const { user, loading } = useAuth();
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -46,35 +49,35 @@ function DashboardInner() {
 
   const tabs = isStaff || hasCrm || canManageAds
     ? [
-        ...(isStaff ? [{ id: "analytics", label: "Analytics Overview", icon: BarChart3 }] : []),
-        ...(isAdmin ? [{ id: "posting_mgmt", label: "Property Posting Mgmt", icon: Building2 }] : []),
-        ...(isAdmin ? [{ id: "short_term_stays", label: "Short-Term Stays Mgmt", icon: BedDouble }] : []),
+        ...(isStaff ? [{ id: "analytics", label: t("dashboard.tabs.analytics"), icon: BarChart3 }] : []),
+        ...(isAdmin ? [{ id: "posting_mgmt", label: t("dashboard.tabs.postingMgmt"), icon: Building2 }] : []),
+        ...(isAdmin ? [{ id: "short_term_stays", label: t("common.nav.shortTermStay"), icon: BedDouble }] : []),
         ...(isAdmin ? [{ id: "promo_popups", label: "Promotional Popups", icon: Sparkles }] : []),
-        { id: "properties", label: "My Properties", icon: Building2 },
+        { id: "properties", label: t("dashboard.tabs.properties"), icon: Building2 },
         { id: "saved_searches", label: "Saved Searches", icon: Bookmark },
         { id: "verifications", label: "Verifications", icon: ShieldCheck },
-        ...(hasCrm ? [{ id: "crm", label: "Real Estate CRM", icon: Users }] : []),
-        { id: "visits", label: "Site Visits", icon: CalendarCheck },
-        { id: "rentals", label: "Rental Management", icon: KeyRound },
-        { id: "documents", label: "Documents Vault", icon: FileText },
-        { id: "wishlist", label: "My Wishlist", icon: Heart },
-        { id: "notifications", label: "Notifications", icon: Bell },
-        ...(canManageAds ? [{ id: "ads", label: "Advertisements", icon: Megaphone }] : []),
-        ...(isAdmin ? [{ id: "locations", label: "Location Management", icon: MapPin }] : []),
-        ...(isAdmin ? [{ id: "users", label: "Users & Audit", icon: Shield }] : []),
-        ...(isAdmin ? [{ id: "site_settings", label: "Website Settings", icon: Settings }] : []),
-        { id: "profile", label: "My Profile", icon: Users },
-        { id: "theme", label: "Account Settings", icon: Palette },
+        ...(hasCrm ? [{ id: "crm", label: t("dashboard.tabs.crm"), icon: Users }] : []),
+        { id: "visits", label: t("dashboard.tabs.visits"), icon: CalendarCheck },
+        { id: "rentals", label: t("dashboard.tabs.rentals"), icon: KeyRound },
+        { id: "documents", label: t("dashboard.tabs.documents"), icon: FileText },
+        { id: "wishlist", label: t("dashboard.tabs.wishlist"), icon: Heart },
+        { id: "notifications", label: t("dashboard.tabs.notifications"), icon: Bell },
+        ...(canManageAds ? [{ id: "ads", label: t("dashboard.tabs.ads"), icon: Megaphone }] : []),
+        ...(isAdmin ? [{ id: "locations", label: t("dashboard.tabs.locations"), icon: MapPin }] : []),
+        ...(isAdmin ? [{ id: "users", label: t("dashboard.tabs.users"), icon: Shield }] : []),
+        ...(isAdmin ? [{ id: "site_settings", label: t("dashboard.tabs.siteSettings"), icon: Settings }] : []),
+        { id: "profile", label: t("dashboard.tabs.profile"), icon: Users },
+        { id: "theme", label: t("dashboard.tabs.accountSettings"), icon: Palette },
       ]
     : [
-        { id: "properties", label: "My Properties", icon: Building2 },
+        { id: "properties", label: t("dashboard.tabs.properties"), icon: Building2 },
         { id: "saved_searches", label: "Saved Searches", icon: Bookmark },
         { id: "verifications", label: "Verifications", icon: ShieldCheck },
-        { id: "wishlist", label: "My Wishlist", icon: Heart },
-        { id: "visits", label: "My Enquiries", icon: CalendarCheck },
-        { id: "notifications", label: "Notifications", icon: Bell },
-        { id: "profile", label: "My Profile", icon: Users },
-        { id: "theme", label: "Account Settings", icon: Palette },
+        { id: "wishlist", label: t("dashboard.tabs.wishlist"), icon: Heart },
+        { id: "visits", label: t("dashboard.tabs.enquiries"), icon: CalendarCheck },
+        { id: "notifications", label: t("dashboard.tabs.notifications"), icon: Bell },
+        { id: "profile", label: t("dashboard.tabs.profile"), icon: Users },
+        { id: "theme", label: t("dashboard.tabs.accountSettings"), icon: Palette },
       ];
 
   const [activeTab, setActiveTab] = useState<string>(requestedTab || (isStaff ? "analytics" : canManageListings ? "properties" : "wishlist"));
@@ -103,9 +106,9 @@ function DashboardInner() {
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="inline-flex rounded-full bg-gradient-to-r from-blue-600 to-purple-600 px-3 py-0.5 text-[11px] font-bold uppercase text-white">
-              {user.role_display} Workspace
+              {user.role_display} {t("dashboard.workspace")}
             </span>
-            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">Welcome back, {user.full_name}</h1>
+            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">{t("dashboard.welcomeBack")}, {user.full_name}</h1>
           </div>
           <p className="text-xs font-medium text-slate-500">{user.phone || user.email || ""}</p>
         </div>
@@ -158,14 +161,30 @@ function DashboardInner() {
             {activeTab === "site_settings" && isAdmin && <SiteSettingsTab />}
             {activeTab === "profile" && <ProfileSecurityTab />}
             {activeTab === "theme" && (
-              <div className="card-premium p-6 space-y-5">
-                <div>
-                  <h2 className="text-xl font-extrabold text-[var(--color-text)]">Account Settings &amp; Theme</h2>
-                  <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                    Switch between the four official INDIAN HOMES themes. Changes apply immediately across all public pages, property listings, forms, and dashboards.
-                  </p>
+              <div className="space-y-6">
+                <div className="card-premium p-6 space-y-4">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[var(--color-text)]">
+                      {t("dashboard.languagePreferenceTitle")}
+                    </h2>
+                    <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                      {t("dashboard.languagePreferenceSubtitle")}
+                    </p>
+                  </div>
+                  <LanguageSwitcher variant="panel" />
                 </div>
-                <ThemeSwitcher variant="panel" />
+
+                <div className="card-premium p-6 space-y-5">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[var(--color-text)]">
+                      {t("dashboard.accountSettingsTitle")}
+                    </h2>
+                    <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                      {t("dashboard.accountSettingsSubtitle")}
+                    </p>
+                  </div>
+                  <ThemeSwitcher variant="panel" />
+                </div>
               </div>
             )}
           </section>

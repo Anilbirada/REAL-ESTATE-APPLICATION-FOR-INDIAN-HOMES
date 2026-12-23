@@ -16,6 +16,7 @@ import {
 import { apiFetch, resolveImageUrl } from "@/lib/api";
 import { BengaluruRegion, fetchBengaluruRegions } from "@/lib/locations";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const STAY_TYPES = [
   { value: "", label: "All Stay Types" },
@@ -29,6 +30,7 @@ const STAY_TYPES = [
 
 export default function ShortTermStaysPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [stays, setStays] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -135,10 +137,10 @@ export default function ShortTermStaysPage() {
                 <Sparkles className="h-3.5 w-3.5" /> Bengaluru Only • Instant Availability
               </span>
               <h1 className="mt-3 text-3xl font-extrabold text-[var(--color-text)] sm:text-4xl">
-                Short-Term Stays in Bengaluru
+                {t("homepage.shortTermHeading")}
               </h1>
               <p className="mt-1.5 text-sm text-[var(--color-text-muted)]">
-                Flexible hourly (3+ hrs) and daily bookings across Indiranagar, Koramangala, Whitefield, Hebbal, MG Road &amp; all 5 Bengaluru zones.
+                {t("homepage.shortTermSubtitle")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

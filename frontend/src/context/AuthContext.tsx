@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface AuthUser {
   id: number;
@@ -17,6 +18,7 @@ export interface AuthUser {
   account_status?: string;
   is_suspended: boolean;
   is_demo?: boolean;
+  preferred_language?: string | null;
   created_at?: string;
 }
 
@@ -81,6 +83,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { syncFromUserProfile } = useLanguage();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [authMode, setAuthMode] = useState<"otp" | "password">("otp");
@@ -124,6 +127,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await apiFetch("/auth/me", { auth: true });
       setUser(me.user);
+      if (me.user?.preferred_language) {
+        syncFromUserProfile(me.user.preferred_language);
+      }
       await loadAccountExtras();
     } catch {
       setUser(null);

@@ -32,6 +32,7 @@ def serialize_user(user: User) -> UserOut:
         is_demo=user.is_demo,
         terms_version=user.terms_version,
         terms_accepted_at=user.terms_accepted_at,
+        preferred_language=(user.profile.preferred_language if user.profile and user.profile.preferred_language else "en-IN"),
         created_at=user.created_at,
     )
 

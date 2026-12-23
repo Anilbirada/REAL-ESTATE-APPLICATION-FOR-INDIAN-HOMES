@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface PropertySummary {
   id: number;
@@ -57,6 +58,7 @@ function PropertyCard({
   layout?: "grid" | "list";
 }) {
   const { user, wishlistIds, toggleWishlist } = useAuth();
+  const { t } = useLanguage();
   const router = useRouter();
   const [imgSrc, setImgSrc] = useState(resolveImageUrl(property.primary_image));
   const [busy, setBusy] = useState(false);
@@ -94,12 +96,12 @@ function PropertyCard({
   const categoryLabel = property.category.replace("_", " ").replace(/\b\w/g, (l) => l.toUpperCase());
   const listingBadge =
     property.listing_type === "rent"
-      ? "For Rent"
+      ? t("properties.forRent")
       : property.listing_type === "pg"
-      ? "PG / Co-Living"
+      ? t("properties.pgColiving")
       : property.listing_type === "flatmate"
-      ? "Flatmate"
-      : "For Sale";
+      ? t("properties.flatmate")
+      : t("properties.forSale");
 
   return (
     <div
@@ -135,22 +137,22 @@ function PropertyCard({
           </span>
           {property.is_company_managed && (
             <span className="rounded-full bg-gradient-to-r from-[#0F2952] to-[#1E40AF] px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300 shadow">
-              Managed by Indian Homes
+              {t("common.nav.managedByUs")}
             </span>
           )}
           {property.is_resale && (
             <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
-              Resale
+              {t("properties.resale")}
             </span>
           )}
           {property.is_zero_brokerage && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
-              <CheckCircle2 className="h-3 w-3" /> Zero Brokerage
+              <CheckCircle2 className="h-3 w-3" /> {t("properties.zeroBrokerage")}
             </span>
           )}
           {property.is_recently_launched && (
             <span className="rounded-full bg-purple-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow">
-              New Launch
+              {t("properties.newLaunch")}
             </span>
           )}
           {property.is_demo ? (
@@ -275,7 +277,7 @@ function PropertyCard({
             href={`/property/${property.slug}`}
             className="btn-gradient-primary !px-3.5 !py-1.5 text-xs font-bold"
           >
-            View Details
+            {t("common.actions.viewDetails")}
           </Link>
         </div>
       </div>

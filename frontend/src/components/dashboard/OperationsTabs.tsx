@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { apiFetch, API_V1, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import PropertyCard from "@/components/PropertyCard";
 
 export function SiteVisitsTab() {
@@ -182,6 +183,8 @@ export function BookingsFinanceTab() {
 }
 
 export function RentalsTab() {
+  const { t } = useLanguage();
+  const [templateLang, setTemplateLang] = useState("en-IN");
   const [agreements, setAgreements] = useState<any[]>([]);
   const [maintenance, setMaintenance] = useState<any[]>([]);
   const [mForm, setMForm] = useState({ rental_agreement_id: "", title: "", description: "", priority: "medium" });
@@ -217,7 +220,24 @@ export function RentalsTab() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-bold text-slate-900">Rental Agreements & Rent Tracking</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-slate-900">{t("rental.rentalAgreements")}</h2>
+        <div className="flex items-center gap-2 text-xs">
+          <label className="font-bold text-slate-600">{t("rental.agreementLanguage")}:</label>
+          <select
+            value={templateLang}
+            onChange={(e) => setTemplateLang(e.target.value)}
+            className="input-premium !py-1 !w-36 text-xs"
+          >
+            <option value="en-IN">English (en-IN)</option>
+            <option value="kn-IN">ಕನ್ನಡ (kn-IN)</option>
+            <option value="hi-IN">हिन्दी (hi-IN)</option>
+          </select>
+        </div>
+      </div>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+        {t("rental.legalNotice")}
+      </div>
       {agreements.length === 0 ? (
         <div className="card-premium p-8 text-center text-sm text-slate-500">No active rental agreements linked to your account.</div>
       ) : (

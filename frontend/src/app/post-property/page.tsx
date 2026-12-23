@@ -20,6 +20,7 @@ import {
   fetchBengaluruRegions,
 } from "@/lib/locations";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   POST_CATEGORIES,
   PostCategoryId,
@@ -168,6 +169,7 @@ const INITIAL_FORM = {
 
 export default function PostPropertyPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const isAgent = user?.role === "agent";
 
   const [selectedCategory, setSelectedCategory] = useState<PostCategoryId | null>(null);
@@ -577,10 +579,10 @@ export default function PostPropertyPage() {
             <ShieldCheck className="h-3.5 w-3.5" /> Bengaluru Only • Verified Marketplace
           </span>
           <h1 className="mt-3 text-2xl font-extrabold uppercase tracking-tight text-[var(--color-text)] sm:text-3xl">
-            Post Your Property
+            {t("properties.postTitle")}
           </h1>
           <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-            Choose your property category and complete the guided form tailored to your listing.
+            {t("properties.postSubtitle")}
           </p>
         </div>
 
@@ -589,7 +591,7 @@ export default function PostPropertyPage() {
           <div className="card-premium mt-7 overflow-hidden">
             <div className="border-b px-6 py-4" style={{ borderColor: "var(--color-border)" }}>
               <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--color-text)]">
-                Choose a Category
+                {t("properties.chooseCategory")}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
                 Select the exact category that matches your Bengaluru property.

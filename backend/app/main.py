@@ -10,7 +10,7 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -48,6 +48,9 @@ def _ensure_schema_columns() -> None:
             ("account_status", "VARCHAR(30) NOT NULL DEFAULT 'active'"),
             ("normalized_email", "VARCHAR(255)"),
             ("normalized_mobile", "VARCHAR(25)"),
+        ],
+        "user_profiles": [
+            ("preferred_language", "VARCHAR(16) NOT NULL DEFAULT 'en-IN'"),
         ],
         "recovery_otps": [
             ("verified_at", ts_type),
@@ -279,6 +282,8 @@ NEVER_CACHE_PREFIXES = (
     "/api/v1/verifications",
     "/api/v1/saved-searches",
     "/api/v1/notifications",
+    "/api/v1/user/",
+    "/api/user/",
 )
 
 
@@ -392,6 +397,7 @@ for prefix in (api_prefix, "/api"):
     app.include_router(rentals.router, prefix=prefix)
     app.include_router(documents.router, prefix=prefix)
     app.include_router(notifications.router, prefix=prefix)
+    app.include_router(i18n.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(ads.router, prefix=prefix)
     app.include_router(short_term_stays.router, prefix=prefix)

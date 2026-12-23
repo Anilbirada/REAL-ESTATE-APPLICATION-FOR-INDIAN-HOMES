@@ -1,0 +1,23 @@
+{
+  "requiredField": "This field is required.",
+  "invalidMobile": "Please enter a valid 10-digit Indian mobile number.",
+  "invalidOtp": "Please enter the 6-digit OTP code.",
+  "invalidPincode": "Enter a valid 6-digit Bengaluru PIN code (560xxx, 561xxx, or 562xxx).",
+  "selectBengaluruLocation": "Please select a valid Bengaluru Zone and Locality.",
+  "minTitleLength": "Please enter an Ad Title (at least 5 characters).",
+  "minDescriptionLength": "Please enter a Description (at least 20 characters).",
+  "invalidPrice": "Please enter a valid price greater than 0.",
+  "invalidArea": "Please enter a valid area in sq.ft.",
+  "loginRequired": "Please sign in with your mobile number to continue.",
+  "registrationSuccess": "Account created and verified successfully!",
+  "propertySubmitted": "Property submitted successfully!",
+  "propertyApproved": "Property approved and published.",
+  "propertyRejected": "Property rejected.",
+  "enquiryReceived": "Your enquiry has been sent successfully.",
+  "passwordResetSent": "Password reset instructions have been sent.",
+  "languageSaved": "Language preference saved.",
+  "serverError": "A server error occurred. Please try again shortly.",
+  "networkError": "Network error. Please check your internet connection.",
+  "sessionExpired": "Your session has expired. Please sign in again.",
+  "translationUnavailable": "Dynamic translation provider is not configured. Showing original content."
+}

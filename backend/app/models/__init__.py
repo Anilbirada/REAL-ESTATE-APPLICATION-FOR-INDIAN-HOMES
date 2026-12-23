@@ -27,6 +27,7 @@ from app.models.system import (
     AuditLog,
     SystemSetting,
     WebsiteBanner,
+    ContentTranslation,
 )
 from app.models.marketplace import (
     PhoneOTP,
@@ -116,6 +117,7 @@ __all__ = [
     "AuditLog",
     "SystemSetting",
     "WebsiteBanner",
+    "ContentTranslation",
     "PhoneOTP",
     "PropertyReport",
     "Advertisement",

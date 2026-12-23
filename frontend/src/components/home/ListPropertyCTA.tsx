@@ -3,8 +3,10 @@
 import React from "react";
 import Link from "next/link";
 import { PlusCircle, CheckCircle2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function ListPropertyCTA() {
+  const { t } = useLanguage();
   return (
     <section
       className="border-t py-14 transition-colors duration-300"
@@ -37,14 +39,13 @@ export default function ListPropertyCTA() {
               className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl"
               style={{ color: "var(--color-text)" }}
             >
-              List Your Property for Free
+              {t("homepage.listPropertyCtaTitle")}
             </h2>
             <p
               className="mt-2 text-sm leading-relaxed"
               style={{ color: "var(--color-text-muted)" }}
             >
-              Owners, builders, and authorized agents can publish apartments, independent houses,
-              villas, plots, and commercial spaces across Bangalore in minutes.
+              {t("homepage.listPropertyCtaSubtitle")}
             </p>
           </div>
 
@@ -55,7 +56,7 @@ export default function ListPropertyCTA() {
               className="btn-gradient-emerald !px-6 !py-3.5 text-sm font-extrabold shadow-lg"
             >
               <PlusCircle className="h-4 w-4" />
-              Post Property Free
+              {t("homepage.listPropertyCtaButton")}
             </Link>
           </div>
         </div>

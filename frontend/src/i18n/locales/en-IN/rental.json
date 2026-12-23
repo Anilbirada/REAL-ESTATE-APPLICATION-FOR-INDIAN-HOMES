@@ -1,0 +1,19 @@
+{
+  "rentalManagement": "Rental Management",
+  "tenantDetails": "Tenant Details",
+  "ownerDetails": "Owner Details",
+  "rentalAgreements": "Rental Agreements",
+  "createAgreement": "Create Rental Agreement",
+  "agreementStatus": "Agreement Status",
+  "paymentInformation": "Payment Information",
+  "monthlyRent": "Monthly Rent",
+  "securityDeposit": "Security Deposit",
+  "leaseStartDate": "Lease Start Date",
+  "leaseEndDate": "Lease End Date",
+  "downloadPdf": "Download PDF",
+  "digitalSignature": "Digital Signature Instructions",
+  "digitalSignatureNote": "Review all clauses carefully before signing. Digital signatures are timestamped and legally binding.",
+  "maintenanceRequests": "Maintenance Requests",
+  "agreementLanguage": "Agreement Template Language",
+  "legalNotice": "Legal Preservation Notice: Signed or legally binding rental agreements are preserved in their original executed language and are never automatically overwritten when you switch interface languages."
+}

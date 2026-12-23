@@ -4,8 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Clock, Calendar, MapPin, Star, Users, Sparkles } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function ShortTermStaysSection() {
+  const { t } = useLanguage();
   const [stays, setStays] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -29,13 +31,13 @@ export default function ShortTermStaysSection() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white shadow-sm">
-              <Sparkles className="h-3.5 w-3.5" /> New • Hourly &amp; Daily Booking
+              <Sparkles className="h-3.5 w-3.5" /> {t("homepage.shortTermBadge")}
             </span>
             <h2 className="mt-3 text-2xl font-extrabold sm:text-3xl" style={{ color: "var(--color-text)" }}>
-              Short-Term Stays in Bengaluru
+              {t("homepage.shortTermHeading")}
             </h2>
             <p className="mt-1.5 max-w-2xl text-sm" style={{ color: "var(--color-text-muted)" }}>
-              Book verified serviced suites, boutique studios, and corporate apartments by the hour (3+ hrs) or by the day across Bengaluru with instant availability confirmation.
+              {t("homepage.shortTermSubtitle")}
             </p>
           </div>
           <Link
@@ -43,7 +45,7 @@ export default function ShortTermStaysSection() {
             data-testid="explore-short-term-stays-btn"
             className="btn-gradient-primary shrink-0 self-start sm:self-auto"
           >
-            Explore Short-Term Stays <ArrowRight className="h-4 w-4" />
+            {t("homepage.exploreShortTerm")} <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 

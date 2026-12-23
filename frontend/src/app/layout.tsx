@@ -28,23 +28,23 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var k='indian_homes_theme';var v=localStorage.getItem(k);var ok=['luxury-blue-gold','minimal-white','dark-luxury','fresh-green'];document.documentElement.setAttribute('data-theme',ok.indexOf(v)!==-1?v:'luxury-blue-gold');}catch(e){document.documentElement.setAttribute('data-theme','luxury-blue-gold');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var k='indian_homes_theme';var v=localStorage.getItem(k);var ok=['luxury-blue-gold','minimal-white','dark-luxury','fresh-green'];document.documentElement.setAttribute('data-theme',ok.indexOf(v)!==-1?v:'luxury-blue-gold');var l=localStorage.getItem('indian_homes_lang');var map={'en':'en-IN','en-in':'en-IN','kn':'kn-IN','kn-in':'kn-IN','hi':'hi-IN','hi-in':'hi-IN'};document.documentElement.lang=(l&&map[l.toLowerCase()])||'en-IN';}catch(e){document.documentElement.setAttribute('data-theme','luxury-blue-gold');document.documentElement.lang='en-IN';}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="luxury-blue-gold" suppressHydrationWarning>
+    <html lang="en-IN" data-theme="luxury-blue-gold" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>
       <body
         className="min-h-screen bg-[var(--color-background)] text-[var(--color-text)] flex flex-col"
-        style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif" }}
+        style={{ fontFamily: "'Plus Jakarta Sans', 'Noto Sans Kannada', 'Noto Sans Devanagari', Inter, system-ui, -apple-system, sans-serif" }}
       >
         <ThemeProvider>
           <LanguageProvider>

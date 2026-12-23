@@ -76,7 +76,7 @@ class User(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     role: Mapped["Role"] = relationship(back_populates="users", lazy="selectin")
-    profile: Mapped[Optional["UserProfile"]] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan")
+    profile: Mapped[Optional["UserProfile"]] = relationship(back_populates="user", uselist=False, cascade="all, delete-orphan", lazy="selectin")
 
 
 class UserProfile(Base):
@@ -92,6 +92,7 @@ class UserProfile(Base):
     pincode: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)
     pan_masked: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     kyc_status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(16), default="en-IN", nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="profile")

@@ -22,8 +22,10 @@ import {
   Calendar,
 } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function PropertyPostingManagementTab() {
+  const { t } = useLanguage();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -128,17 +130,17 @@ export default function PropertyPostingManagementTab() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-indigo-800">
-            Admin RBAC • Audit Logged
+            {t("admin.rbacAuditBadge")}
           </span>
           <h2 className="mt-1 text-xl font-extrabold text-slate-900">
-            Property Posting Management
+            {t("admin.propertyPostingMgmt")}
           </h2>
           <p className="text-xs text-slate-500">
-            Track unique property posters, verified mobile numbers, agent performance, and Bengaluru listing moderation.
+            {t("admin.propertyPostingSubtitle")}
           </p>
         </div>
         <button type="button" onClick={loadData} className="btn-outline-light !py-2 text-xs">
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {t("common.actions.refresh")}
         </button>
       </div>
 
@@ -169,18 +171,18 @@ export default function PropertyPostingManagementTab() {
       {stats && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {[
-            { label: "Total Properties Posted", val: stats.total_properties_posted, icon: Building2, tone: "text-blue-700 bg-blue-50" },
-            { label: "Unique Property Posters", val: stats.unique_property_posters, icon: Users, tone: "text-purple-700 bg-purple-50" },
-            { label: "Total Active Agents", val: stats.total_active_agents, icon: UserCheck, tone: "text-indigo-700 bg-indigo-50" },
-            { label: "Agent-Posted Properties", val: stats.agent_posted_properties, icon: UserCheck, tone: "text-cyan-700 bg-cyan-50" },
-            { label: "Owner-Posted Properties", val: stats.owner_posted_properties, icon: Users, tone: "text-emerald-700 bg-emerald-50" },
-            { label: "Pending Approval", val: stats.pending_approval_properties, icon: Clock, tone: "text-amber-700 bg-amber-50" },
-            { label: "Approved Properties", val: stats.approved_properties, icon: CheckCircle2, tone: "text-emerald-700 bg-emerald-50" },
-            { label: "Rejected Properties", val: stats.rejected_properties, icon: XCircle, tone: "text-rose-700 bg-rose-50" },
-            { label: "Sold Properties", val: stats.sold_properties, icon: Tag, tone: "text-slate-700 bg-slate-100" },
-            { label: "Rented Properties", val: stats.rented_properties, icon: KeyRound, tone: "text-violet-700 bg-violet-50" },
-            { label: "Posted Today", val: stats.properties_posted_today, icon: Calendar, tone: "text-blue-700 bg-blue-50" },
-            { label: "Posted This Month", val: stats.properties_posted_this_month, icon: Calendar, tone: "text-indigo-700 bg-indigo-50" },
+            { label: t("admin.kpis.totalPropertiesPosted"), val: stats.total_properties_posted, icon: Building2, tone: "text-blue-700 bg-blue-50" },
+            { label: t("admin.kpis.uniquePosters"), val: stats.unique_property_posters, icon: Users, tone: "text-purple-700 bg-purple-50" },
+            { label: t("admin.kpis.activeAgents"), val: stats.total_active_agents, icon: UserCheck, tone: "text-indigo-700 bg-indigo-50" },
+            { label: t("admin.kpis.agentPosted"), val: stats.agent_posted_properties, icon: UserCheck, tone: "text-cyan-700 bg-cyan-50" },
+            { label: t("admin.kpis.ownerPosted"), val: stats.owner_posted_properties, icon: Users, tone: "text-emerald-700 bg-emerald-50" },
+            { label: t("admin.kpis.pendingApproval"), val: stats.pending_approval_properties, icon: Clock, tone: "text-amber-700 bg-amber-50" },
+            { label: t("admin.kpis.approvedProperties"), val: stats.approved_properties, icon: CheckCircle2, tone: "text-emerald-700 bg-emerald-50" },
+            { label: t("admin.kpis.rejectedProperties"), val: stats.rejected_properties, icon: XCircle, tone: "text-rose-700 bg-rose-50" },
+            { label: t("admin.kpis.soldProperties"), val: stats.sold_properties, icon: Tag, tone: "text-slate-700 bg-slate-100" },
+            { label: t("admin.kpis.rentedProperties"), val: stats.rented_properties, icon: KeyRound, tone: "text-violet-700 bg-violet-50" },
+            { label: t("admin.kpis.postedToday"), val: stats.properties_posted_today, icon: Calendar, tone: "text-blue-700 bg-blue-50" },
+            { label: t("admin.kpis.postedThisMonth"), val: stats.properties_posted_this_month, icon: Calendar, tone: "text-indigo-700 bg-indigo-50" },
           ].map((kpi) => (
             <div key={kpi.label} className="card-premium p-4">
               <div className="flex items-center justify-between">

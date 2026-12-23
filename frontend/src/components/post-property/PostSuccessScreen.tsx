@@ -15,6 +15,7 @@ import {
   Clock,
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface Props {
   property: any;
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export default function PostSuccessScreen({ property, onPostAnother }: Props) {
+  const { t } = useLanguage();
   const isPending = property.status === "pending_approval";
   const isPublished = property.status === "published" || property.status === "verified";
   const submittedDate = property.created_at
@@ -48,10 +50,10 @@ export default function PostSuccessScreen({ property, onPostAnother }: Props) {
               <CheckCircle2 className="h-10 w-10 text-white" />
             </div>
             <h1 className="mt-4 text-2xl font-extrabold sm:text-3xl">
-              🎉 Congratulations! Your Property Has Been Posted Successfully!
+              🎉 {t("properties.congratsHeading")}
             </h1>
             <p className="mx-auto mt-2 max-w-xl text-sm text-white/90">
-              Thank you for listing your property with Indian Homes Properties. Your property details have been received successfully.
+              {t("properties.congratsSubtext")}
             </p>
           </div>
 
@@ -134,16 +136,16 @@ export default function PostSuccessScreen({ property, onPostAnother }: Props) {
             {/* Required Success Actions */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Link href="/dashboard?tab=properties" className="btn-gradient-primary justify-center">
-                <Building2 className="h-4 w-4" /> View My Properties
+                <Building2 className="h-4 w-4" /> {t("properties.viewMyProperties")}
               </Link>
               <Link href={`/property/${property.slug}`} className="btn-outline-light justify-center">
-                <Eye className="h-4 w-4" /> View Property Details
+                <Eye className="h-4 w-4" /> {t("properties.viewPropertyDetails")}
               </Link>
               <button type="button" onClick={onPostAnother} className="btn-outline-light justify-center">
-                <PlusCircle className="h-4 w-4" /> Post Another Property
+                <PlusCircle className="h-4 w-4" /> {t("properties.postAnotherProperty")}
               </button>
               <Link href="/dashboard" className="btn-outline-light justify-center">
-                <LayoutDashboard className="h-4 w-4" /> Go to Dashboard
+                <LayoutDashboard className="h-4 w-4" /> {t("properties.goToDashboard")}
               </Link>
             </div>
           </div>

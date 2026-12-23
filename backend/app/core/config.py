@@ -44,6 +44,12 @@ class Settings(BaseSettings):
 
     GOOGLE_MAPS_API_KEY: str = ""
 
+    # --- Optional Dynamic Content Translation Provider ---
+    TRANSLATION_PROVIDER: str = ""  # "google" | "libretranslate"
+    GOOGLE_TRANSLATE_API_KEY: str = ""
+    LIBRETRANSLATE_URL: str = ""
+    LIBRETRANSLATE_API_KEY: str = ""
+
     # --- Authentication Mode ---
     # "otp": 100% passwordless mobile OTP-only (default; requires SMS_PROVIDER)
     # "password": temporary free mobile + password mode until SMS/DLT is activated

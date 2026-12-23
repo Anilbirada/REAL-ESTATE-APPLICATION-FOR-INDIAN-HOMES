@@ -233,6 +233,7 @@ class UserOut(BaseModel):
     is_demo: bool = False
     terms_version: Optional[str] = None
     terms_accepted_at: Optional[datetime] = None
+    preferred_language: str = "en-IN"
     created_at: datetime
 
 

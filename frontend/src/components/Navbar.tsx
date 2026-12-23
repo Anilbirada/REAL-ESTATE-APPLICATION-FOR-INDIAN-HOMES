@@ -11,23 +11,24 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
 import { useLanguage, AppLang } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 
 const PRIMARY_NAV_LINKS = [
-  { href: "/", label: "Home", key: "home" },
-  { href: "/properties?listing_type=buy", label: "Buy", key: "buy" },
-  { href: "/properties?is_resale=true", label: "Sale", key: "sale" },
-  { href: "/properties?listing_type=rent", label: "Rent", key: "rent" },
-  { href: "/properties?property_group=commercial", label: "Commercial", key: "commercial" },
-  { href: "/short-term-stays", label: "Short-Term Stay", key: "sts" },
-  { href: "/properties?company_managed=true", label: "Managed by Indian Homes", key: "managed" },
+  { href: "/", i18nKey: "common.nav.home", key: "home" },
+  { href: "/properties?listing_type=buy", i18nKey: "common.nav.buy", key: "buy" },
+  { href: "/properties?is_resale=true", i18nKey: "common.nav.sale", key: "sale" },
+  { href: "/properties?listing_type=rent", i18nKey: "common.nav.rent", key: "rent" },
+  { href: "/properties?property_group=commercial", i18nKey: "common.nav.commercial", key: "commercial" },
+  { href: "/short-term-stays", i18nKey: "common.nav.shortTermStay", key: "sts" },
+  { href: "/properties?company_managed=true", i18nKey: "common.nav.managedByUs", key: "managed" },
 ];
 
 const UTILITY_LINKS = [
-  { href: "/nri-property-management", label: "NRI Property Mgmt" },
-  { href: "/projects", label: "Projects" },
-  { href: "/insights", label: "Price Insights" },
-  { href: "/about", label: "About Us" },
-  { href: "/contact", label: "Contact Us" },
+  { href: "/nri-property-management", i18nKey: "common.nav.nriMgmt" },
+  { href: "/projects", i18nKey: "common.nav.projects" },
+  { href: "/insights", i18nKey: "common.nav.priceInsights" },
+  { href: "/about", i18nKey: "common.nav.aboutUs" },
+  { href: "/contact", i18nKey: "common.nav.contactUs" },
 ];
 
 function useActiveNavChecker() {
@@ -65,6 +66,7 @@ function useActiveNavChecker() {
 
 function DesktopPrimaryNav() {
   const isLinkActive = useActiveNavChecker();
+  const { t } = useLanguage();
   return (
     <nav
       className="hidden lg:flex items-center gap-1 xl:gap-1.5"
@@ -87,7 +89,7 @@ function DesktopPrimaryNav() {
               color: active ? "var(--color-accent)" : "var(--color-nav-text)",
             }}
           >
-            {link.label}
+            {t(link.i18nKey)}
             {active && (
               <span
                 className="absolute bottom-0.5 left-2.5 right-2.5 h-0.5 rounded-full"
@@ -103,6 +105,7 @@ function DesktopPrimaryNav() {
 
 function MobileQuickNavStrip() {
   const isLinkActive = useActiveNavChecker();
+  const { t } = useLanguage();
   return (
     <div
       className="flex lg:hidden items-center justify-start gap-1.5 overflow-x-auto border-t px-3 py-2"
@@ -128,7 +131,7 @@ function MobileQuickNavStrip() {
               color: active ? "#ffffff" : "var(--color-nav-text)",
             }}
           >
-            {link.label}
+            {t(link.i18nKey)}
           </Link>
         );
       })}
@@ -140,7 +143,7 @@ export default function Navbar() {
   const { user, wishlistIds, unreadNotifications, logout } = useAuth();
   const { theme } = useTheme();
   const { config } = useSiteConfig();
-  const { lang, setLang } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
@@ -169,7 +172,7 @@ export default function Navbar() {
           <div className="flex items-center gap-2 font-semibold tracking-wide truncate">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
             <span className="truncate">
-              Best Real Estate Free Property Listing in Bangalore • 0% Brokerage
+              {t("common.brandTagline")}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-4">
@@ -179,21 +182,11 @@ export default function Navbar() {
                 href={u.href}
                 className="font-bold text-slate-100/90 hover:text-amber-300 transition whitespace-nowrap"
               >
-                {u.label}
+                {t(u.i18nKey)}
               </Link>
             ))}
-            <div className="flex items-center gap-1 border-l border-white/20 pl-3">
-              <Globe2 className="h-3.5 w-3.5 text-amber-300" />
-              <select
-                aria-label="Select Language"
-                value={lang}
-                onChange={(e) => setLang(e.target.value as AppLang)}
-                className="bg-transparent text-[11px] font-extrabold text-white focus:outline-none cursor-pointer"
-              >
-                <option value="en" className="text-slate-900">EN</option>
-                <option value="kn" className="text-slate-900">ಕನ್ನಡ</option>
-                <option value="hi" className="text-slate-900">हिन्दी</option>
-              </select>
+            <div className="border-l border-white/20 pl-3">
+              <LanguageSwitcher variant="dropdown" />
             </div>
           </div>
         </div>
@@ -268,7 +261,7 @@ export default function Navbar() {
             className="btn-gradient-emerald !px-3 !py-2 text-xs font-extrabold tracking-wide whitespace-nowrap shadow-sm"
           >
             <PlusCircle className="h-4 w-4 shrink-0" />
-            POST PROPERTY FREE
+            {t("common.nav.postPropertyFree")}
           </Link>
 
           {user ? (
@@ -309,21 +302,21 @@ export default function Navbar() {
                     onClick={() => setMenuOpen(false)}
                     className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--color-surface)]"
                   >
-                    <LayoutDashboard className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> My Dashboard
+                    <LayoutDashboard className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {t("common.nav.dashboard")}
                   </Link>
                   <Link
                     href="/my-property-services"
                     onClick={() => setMenuOpen(false)}
                     className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--color-surface)]"
                   >
-                    <Building2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> NRI / Owner Services
+                    <Building2 className="h-4 w-4" style={{ color: "var(--color-accent)" }} /> {t("common.nav.nriMgmt")}
                   </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-rose-500 hover:bg-rose-500/10"
                   >
-                    <LogOut className="h-4 w-4" /> Sign Out
+                    <LogOut className="h-4 w-4" /> {t("common.nav.logout")}
                   </button>
                 </div>
               )}
@@ -340,14 +333,14 @@ export default function Navbar() {
                   color: "var(--color-nav-text)",
                 }}
               >
-                Login
+                {t("common.nav.login")}
               </Link>
               <Link
                 href="/register"
                 data-testid="navbar-register-btn"
                 className="btn-gradient-primary !px-3.5 !py-2 text-xs font-extrabold whitespace-nowrap"
               >
-                Register
+                {t("common.nav.register")}
               </Link>
             </div>
           )}
@@ -360,7 +353,7 @@ export default function Navbar() {
             className="btn-gradient-emerald !px-2.5 !py-2 text-[11px] font-extrabold whitespace-nowrap"
           >
             <PlusCircle className="h-3.5 w-3.5 shrink-0" />
-            Post Free
+            {t("common.nav.postFree")}
           </Link>
           <button
             type="button"
@@ -405,12 +398,12 @@ export default function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="rounded-xl px-3 py-2.5 text-sm font-bold hover:bg-[var(--color-surface)]"
               >
-                {link.label}
+                {t(link.i18nKey)}
               </Link>
             ))}
 
             <p className="mt-2 border-t px-3 pt-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[var(--color-text-muted)]" style={{ borderColor: "var(--color-border)" }}>
-              Services &amp; Company
+              {t("common.footer.explore")}
             </p>
             {UTILITY_LINKS.map((u) => (
               <Link
@@ -419,14 +412,14 @@ export default function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="rounded-xl px-3 py-2 text-sm font-semibold hover:bg-[var(--color-surface)]"
               >
-                {u.label}
+                {t(u.i18nKey)}
               </Link>
             ))}
 
             {/* Language Selector on Mobile */}
             <div className="mt-2 flex items-center justify-between rounded-xl border px-3 py-2" style={{ borderColor: "var(--color-border)" }}>
               <span className="flex items-center gap-2 text-xs font-bold">
-                <Globe2 className="h-4 w-4 text-indigo-600" /> Language
+                <Globe2 className="h-4 w-4 text-indigo-600" /> {t("common.language")}
               </span>
               <select
                 aria-label="Mobile Language Selector"
@@ -435,35 +428,35 @@ export default function Navbar() {
                 className="rounded-lg border px-2 py-1 text-xs font-bold bg-transparent"
                 style={{ borderColor: "var(--color-border)" }}
               >
-                <option value="en" className="text-slate-900">English</option>
-                <option value="kn" className="text-slate-900">ಕನ್ನಡ</option>
-                <option value="hi" className="text-slate-900">हिन्दी</option>
+                <option value="en" className="text-slate-900">🇬🇧 English</option>
+                <option value="kn" className="text-slate-900">🇮🇳 ಕನ್ನಡ</option>
+                <option value="hi" className="text-slate-900">🇮🇳 हिन्दी</option>
               </select>
             </div>
 
             <div className="mt-3 flex flex-col gap-2 border-t pt-3" style={{ borderColor: "var(--color-border)" }}>
               <Link href="/post-property" onClick={() => setMobileOpen(false)} className="btn-gradient-emerald w-full !py-3">
-                <PlusCircle className="h-4 w-4" /> POST YOUR PROPERTY FREE
+                <PlusCircle className="h-4 w-4" /> {t("common.nav.postPropertyFree")}
               </Link>
               {user ? (
                 <>
                   <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="btn-gradient-primary w-full !py-3">
-                    <LayoutDashboard className="h-4 w-4" /> My Account ({user.role_display})
+                    <LayoutDashboard className="h-4 w-4" /> {t("common.nav.dashboard")} ({user.role_display})
                   </Link>
                   <Link href="/my-property-services" onClick={() => setMobileOpen(false)} className="btn-outline-light w-full !py-2.5">
-                    <TrendingUp className="h-4 w-4" /> NRI / Owner Property Services
+                    <TrendingUp className="h-4 w-4" /> {t("common.nav.nriMgmt")}
                   </Link>
                   <button type="button" onClick={handleLogout} className="btn-outline-light w-full text-rose-500 !py-2.5">
-                    Sign Out
+                    {t("common.nav.logout")}
                   </button>
                 </>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <Link href="/login" onClick={() => setMobileOpen(false)} className="btn-outline-light !py-2.5">
-                    Login
+                    {t("common.nav.login")}
                   </Link>
                   <Link href="/register" onClick={() => setMobileOpen(false)} className="btn-gradient-primary !py-2.5">
-                    Register
+                    {t("common.nav.register")}
                   </Link>
                 </div>
               )}

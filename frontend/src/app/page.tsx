@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, PlusCircle, Search, ShieldCheck } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   BengaluruRegion,
   BengaluruLocality,
@@ -24,6 +25,7 @@ const SmartRecommendationsSection = dynamic(() => import("@/components/home/Smar
 
 export default function HomePage() {
   const { config } = useSiteConfig();
+  const { t } = useLanguage();
 
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
   const [allLocalities, setAllLocalities] = useState<BengaluruLocality[]>([]);
@@ -96,7 +98,7 @@ export default function HomePage() {
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-white shadow-sm">
-                0% BROKERAGE
+                {t("homepage.zeroBrokerageBadge")}
               </span>
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold"
@@ -106,7 +108,7 @@ export default function HomePage() {
                   color: "var(--color-primary)",
                 }}
               >
-                {config.brand_name} • Deal Directly
+                {config.brand_name} • {t("homepage.dealDirectly")}
               </span>
             </div>
 
@@ -114,14 +116,14 @@ export default function HomePage() {
               className="mt-4 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl"
               style={{ color: "var(--color-text)" }}
             >
-              Find Your Dream Property in Bangalore
+              {t("homepage.heroTitle")}
             </h1>
 
             <p
               className="mt-3 text-base leading-relaxed sm:text-lg"
               style={{ color: "var(--color-text-muted)" }}
             >
-              Explore properties, connect directly and find the right home without brokerage.
+              {t("homepage.heroSubtitle")}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -130,14 +132,14 @@ export default function HomePage() {
                 className="btn-gradient-primary !px-6 !py-3 text-sm font-extrabold shadow-md"
               >
                 <Search className="h-4 w-4" />
-                Search Property
+                {t("homepage.searchButton")}
               </a>
               <Link
                 href="/post-property"
                 className="btn-gradient-emerald !px-6 !py-3 text-sm font-extrabold shadow-md"
               >
                 <PlusCircle className="h-4 w-4" />
-                Post Property Free
+                {t("homepage.postPropertyFreeCta")}
               </Link>
             </div>
 
@@ -182,7 +184,7 @@ export default function HomePage() {
                 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl"
                 style={{ color: "var(--color-text)" }}
               >
-                Featured Properties
+                {t("homepage.featuredHeading")}
               </h2>
             </div>
             <Link

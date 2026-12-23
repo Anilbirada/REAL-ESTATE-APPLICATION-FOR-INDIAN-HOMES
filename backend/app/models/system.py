@@ -87,3 +87,16 @@ class WebsiteBanner(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContentTranslation(Base):
+    """Cached machine-generated translations for dynamic user-authored content (never mutates original DB records)."""
+    __tablename__ = "content_translations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    cache_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    target_language: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    translated_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

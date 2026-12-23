@@ -5,36 +5,38 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Search, PlusCircle, Heart, User } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function MobileBottomNav() {
   const pathname = usePathname();
   const { user, wishlistIds } = useAuth();
+  const { t } = useLanguage();
 
   const items = [
-    { href: "/", label: "Home", icon: Home, match: pathname === "/" },
+    { href: "/", label: t("common.nav.home"), icon: Home, match: pathname === "/" },
     {
       href: "/properties",
-      label: "Search",
+      label: t("common.nav.search"),
       icon: Search,
       match: pathname.startsWith("/properties") || pathname.startsWith("/property"),
     },
     {
       href: "/post-property",
-      label: "Post Free",
+      label: t("common.nav.postFree"),
       icon: PlusCircle,
       match: pathname.startsWith("/post-property"),
       highlight: true,
     },
     {
       href: user ? "/dashboard?tab=wishlist" : "/login?next=/dashboard?tab=wishlist",
-      label: "Wishlist",
+      label: t("common.nav.wishlist"),
       icon: Heart,
       match: false,
       badge: wishlistIds.length,
     },
     {
       href: user ? "/dashboard" : "/login",
-      label: user ? "Profile" : "Login",
+      label: user ? t("common.nav.profile") : t("common.nav.login"),
       icon: User,
       match: pathname.startsWith("/dashboard") || pathname.startsWith("/login"),
     },

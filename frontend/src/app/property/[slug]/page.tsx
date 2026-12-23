@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { apiFetch, resolveImageUrl, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import PropertyCard from "@/components/PropertyCard";
 import PropertyMap from "@/components/PropertyMap";
 import AdSlot from "@/components/AdSlot";
@@ -18,6 +19,10 @@ export default function PropertyDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
   const { user, wishlistIds, toggleWishlist } = useAuth();
+  const { locale, t } = useLanguage();
+  const [translatedDesc, setTranslatedDesc] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [translateNotice, setTranslateNotice] = useState("");
 
   const [prop, setProp] = useState<any>(null);
   const [activeImage, setActiveImage] = useState(0);
@@ -110,6 +115,33 @@ export default function PropertyDetailPage() {
     if (typeof window !== "undefined") {
       navigator.clipboard?.writeText(window.location.href);
       alert("Property link copied to clipboard!");
+    }
+  };
+
+  const handleTranslateDescription = async () => {
+    if (!prop?.description || translating) return;
+    if (translatedDesc) {
+      setTranslatedDesc(null);
+      setTranslateNotice("");
+      return;
+    }
+    setTranslating(true);
+    setTranslateNotice("");
+    try {
+      const res = await apiFetch("/translate", {
+        method: "POST",
+        body: JSON.stringify({ text: prop.description, target_language: locale }),
+      });
+      if (res?.translated && res?.text) {
+        setTranslatedDesc(res.text);
+        setTranslateNotice(t("common.actions.machineTranslated"));
+      } else {
+        setTranslateNotice(res?.message || t("validation.translationUnavailable"));
+      }
+    } catch {
+      setTranslateNotice(t("validation.translationUnavailable"));
+    } finally {
+      setTranslating(false);
     }
   };
 
@@ -345,8 +377,28 @@ export default function PropertyDetailPage() {
                 ))}
               </div>
 
-              <h3 className="mt-6 text-lg font-bold text-slate-900">About This Property</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{prop.description}</p>
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold text-slate-900">{t("properties.aboutProperty")}</h3>
+                {locale !== "en-IN" && (
+                  <button
+                    type="button"
+                    onClick={handleTranslateDescription}
+                    disabled={translating}
+                    data-testid="translate-description-btn"
+                    className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                  >
+                    {translating
+                      ? t("common.actions.loading")
+                      : translatedDesc
+                      ? t("common.actions.showOriginal")
+                      : t("common.actions.translate")}
+                  </button>
+                )}
+              </div>
+              {translateNotice && (
+                <p className="mt-1.5 text-[11px] font-semibold text-indigo-700">{translateNotice}</p>
+              )}
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{translatedDesc || prop.description}</p>
             </div>
 
             {/* Amenities */}
