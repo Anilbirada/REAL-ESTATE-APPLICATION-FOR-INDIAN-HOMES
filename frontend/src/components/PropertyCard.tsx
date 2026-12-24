@@ -50,22 +50,36 @@ export interface PropertySummary {
   } | null;
 }
 
+function optimizeCardImageUrl(url: string): string {
+  const resolved = resolveImageUrl(url);
+  if (resolved.includes("images.unsplash.com")) {
+    return resolved
+      .replace(/([?&])w=\d+/, "$1w=600")
+      .replace(/([?&])q=\d+/, "$1q=75") + (resolved.includes("fm=") ? "" : "&fm=webp");
+  }
+  return resolved;
+}
+
 function PropertyCard({
   property,
   layout = "grid",
+  priority = false,
 }: {
   property: PropertySummary;
   layout?: "grid" | "list";
+  priority?: boolean;
 }) {
   const { user, wishlistIds, toggleWishlist } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
-  const [imgSrc, setImgSrc] = useState(resolveImageUrl(property.primary_image));
+  const [imgSrc, setImgSrc] = useState(() => optimizeCardImageUrl(property.primary_image));
+  const [imgLoaded, setImgLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
   useEffect(() => {
-    setImgSrc(resolveImageUrl(property.primary_image));
+    setImgSrc(optimizeCardImageUrl(property.primary_image));
+    setImgLoaded(false);
   }, [property.primary_image]);
 
   const isWishlisted = wishlistIds.includes(property.id);
@@ -115,13 +129,23 @@ function PropertyCard({
           layout === "list" ? "h-56 sm:h-auto sm:w-72 shrink-0" : "h-52 w-full"
         }`}
       >
+        {!imgLoaded && (
+          <div className="absolute inset-0 animate-pulse bg-slate-200/80" aria-hidden="true" />
+        )}
         <img
           src={imgSrc}
           alt={property.title}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           decoding="async"
-          onError={() => setImgSrc("/placeholder-property.svg")}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          onLoad={() => setImgLoaded(true)}
+          onError={() => {
+            setImgSrc("/placeholder-property.svg");
+            setImgLoaded(true);
+          }}
+          className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-105 ${
+            imgLoaded ? "opacity-100" : "opacity-0"
+          }`}
         />
 
         {/* Subtle bottom gradient for crisp price legibility */}

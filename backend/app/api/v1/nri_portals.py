@@ -29,6 +29,7 @@ from app.models.property_management import (
 )
 from app.api.v1.nri_advanced import record_property_activity
 from app.services.audit import log_audit, send_notification
+from app.services.ttl_cache import cached_call, invalidate_prefix
 
 router = APIRouter(tags=["NRI Plans, Tenant Portal & Help Centre"])
 
@@ -172,13 +173,15 @@ def _serialize_plan(p: ManagementServicePlan) -> dict:
 # ==============================================================================
 @router.get("/property-management/plans")
 def list_management_plans(include_inactive: bool = False, db: Session = Depends(get_db)):
-    plans = _ensure_default_plans(db)
-    if not include_inactive:
-        plans = [p for p in plans if p.is_active]
-    return {
-        "zero_brokerage_pledge": "0% Property Brokerage – Transparent Property Management. All service fees are disclosed upfront before activation.",
-        "plans": [_serialize_plan(p) for p in plans],
-    }
+    def _fetch():
+        plans = _ensure_default_plans(db)
+        if not include_inactive:
+            plans = [p for p in plans if p.is_active]
+        return {
+            "zero_brokerage_pledge": "0% Property Brokerage – Transparent Property Management. All service fees are disclosed upfront before activation.",
+            "plans": [_serialize_plan(p) for p in plans],
+        }
+    return cached_call(f"public:pm_plans:{include_inactive}", 120.0, _fetch)
 
 
 class PlanUpsertPayload(BaseModel):
@@ -222,6 +225,7 @@ def admin_update_management_plan(
     log_audit(db, user_id=current_user.id, action="admin.plan.update", entity_type="management_service_plan", entity_id=plan.id, details=f"monthly_inr={plan.monthly_fee_inr}")
     db.commit()
     db.refresh(plan)
+    invalidate_prefix("public:pm_plans:")
     return _serialize_plan(plan)
 
 

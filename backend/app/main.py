@@ -13,7 +13,8 @@ from sqlalchemy import text, select, inspect as sa_inspect
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db, Base, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
-from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n, nri_advanced, executive_crm, nri_portals
+from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals, documents, notifications, admin, ads, short_term_stays, promo_popups, enterprise, property_management, i18n, nri_advanced, executive_crm, nri_portals, homepage
+from app.services.ttl_cache import cached_call
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
@@ -327,6 +328,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 PUBLIC_CACHE_RULES: list[tuple[str, str]] = [
+    ("/api/v1/homepage-bundle", "public, s-maxage=60, stale-while-revalidate=300"),
+    ("/api/homepage-bundle", "public, s-maxage=60, stale-while-revalidate=300"),
     ("/api/v1/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/v1/auth/mode", "public, s-maxage=300, stale-while-revalidate=600"),
@@ -500,13 +503,16 @@ for prefix in (api_prefix, "/api"):
     app.include_router(nri_advanced.router, prefix=prefix)
     app.include_router(executive_crm.router, prefix=prefix)
     app.include_router(nri_portals.router, prefix=prefix)
+    app.include_router(homepage.router, prefix=prefix)
 
 
 @app.get("/api/v1/site-config", tags=["Site Configuration"])
 @app.get("/api/site-config", tags=["Site Configuration"])
 def public_site_config():
-    with SessionLocal() as db:
-        return get_public_site_config(db)
+    def _load():
+        with SessionLocal() as db:
+            return get_public_site_config(db)
+    return cached_call("public:site_config", 120.0, _load)
 
 
 @app.get("/health", tags=["System"])

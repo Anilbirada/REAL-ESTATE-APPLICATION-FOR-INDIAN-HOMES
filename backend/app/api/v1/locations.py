@@ -13,6 +13,7 @@ from app.models.actors import Agent, Builder
 from app.models.system import WebsiteBanner, AuditLog
 from app.schemas.schemas import LocalityCreate, LocalityUpdate
 from app.services.audit import log_audit
+from app.services.ttl_cache import cached_call, invalidate_prefix
 
 router = APIRouter(tags=["Locations & Directory"])
 
@@ -174,6 +175,22 @@ def list_bengaluru_localities(
     popular_only: bool = False,
     include_inactive: bool = False,
     db: Session = Depends(get_db),
+):
+    is_default_query = not any([q, region_id, region_slug, popular_only, include_inactive])
+    if is_default_query:
+        return cached_call("public:blr_localities:all", 300.0, lambda: _query_bengaluru_localities(db=db))
+    return _query_bengaluru_localities(
+        q=q, region_id=region_id, region_slug=region_slug, popular_only=popular_only, include_inactive=include_inactive, db=db
+    )
+
+
+def _query_bengaluru_localities(
+    q: Optional[str] = None,
+    region_id: Optional[int] = None,
+    region_slug: Optional[str] = None,
+    popular_only: bool = False,
+    include_inactive: bool = False,
+    db: Session = None,
 ):
     blr = _get_bengaluru_city(db)
     stmt = select(Location).where(Location.city_id == blr.id)

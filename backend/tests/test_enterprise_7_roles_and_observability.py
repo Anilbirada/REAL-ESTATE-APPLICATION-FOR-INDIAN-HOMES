@@ -114,3 +114,30 @@ def test_50_concurrent_users_isolated_load(client):
     p50 = latencies[24]
     p95 = latencies[47]
     assert p50 < 5000 and p95 < 10000
+
+
+def test_homepage_bundle_and_100_concurrent_users(client):
+    """Verify /homepage-bundle returns all 6 sections in 1 call and handles 100 concurrent cached requests."""
+    r = client.get("/api/v1/homepage-bundle")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    for key in ("regions", "localities", "featured", "company_managed", "resale", "zero_brokerage"):
+        assert key in body
+    assert "s-maxage" in (r.headers.get("cache-control") or "")
+
+    latencies = []
+
+    def _hit(_i: int) -> int:
+        t0 = time.perf_counter()
+        resp = client.get("/api/v1/homepage-bundle")
+        latencies.append((time.perf_counter() - t0) * 1000.0)
+        return resp.status_code
+
+    with ThreadPoolExecutor(max_workers=100) as pool:
+        codes = list(pool.map(_hit, range(100)))
+
+    assert all(c == 200 for c in codes), f"Failures under 100 concurrent users: {set(codes)}"
+    latencies.sort()
+    p50 = latencies[49]
+    p95 = latencies[94]
+    assert p50 < 2000 and p95 < 5000

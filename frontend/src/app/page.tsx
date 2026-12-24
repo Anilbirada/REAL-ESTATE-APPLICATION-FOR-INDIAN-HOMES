@@ -40,31 +40,14 @@ export default function HomePage() {
 
     async function loadHomepageData() {
       try {
-        const [regRes, locRes, featRes, cmRes, rsRes, zbRes] = await Promise.all([
-          fetchBengaluruRegions(false).catch(() => []),
-          fetchBengaluruLocalities().catch(() => []),
-          apiFetch("/properties/bengaluru?featured=true&page_size=6").catch(() => ({ items: [] })),
-          apiFetch("/properties/bengaluru?company_managed=true&page_size=3").catch(() => ({ items: [] })),
-          apiFetch("/properties/bengaluru?is_resale=true&page_size=3").catch(() => ({ items: [] })),
-          apiFetch("/properties/bengaluru?zero_brokerage=true&page_size=3").catch(() => ({ items: [] })),
-        ]);
-
+        const bundle = await apiFetch("/homepage-bundle");
         if (cancelled) return;
-
-        let featuredItems: PropertySummary[] = featRes?.items || [];
-        if (featuredItems.length === 0) {
-          const fallbackRes = await apiFetch("/properties/bengaluru?page_size=6").catch(() => ({
-            items: [],
-          }));
-          featuredItems = fallbackRes?.items || [];
-        }
-
-        setRegions(regRes || []);
-        setAllLocalities(locRes || []);
-        setFeaturedProps(featuredItems);
-        setCompanyManagedProps(cmRes?.items || []);
-        setResaleProps(rsRes?.items || []);
-        setZeroBrokerage(zbRes?.items || []);
+        setRegions(bundle?.regions || []);
+        setAllLocalities(bundle?.localities || []);
+        setFeaturedProps(bundle?.featured || []);
+        setCompanyManagedProps(bundle?.company_managed || []);
+        setResaleProps(bundle?.resale || []);
+        setZeroBrokerage(bundle?.zero_brokerage || []);
       } catch (err) {
         console.error(err);
       } finally {
