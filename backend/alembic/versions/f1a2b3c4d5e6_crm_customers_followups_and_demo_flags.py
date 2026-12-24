@@ -76,36 +76,36 @@ def upgrade() -> None:
         op.create_index("ix_crm_followups_status", "crm_followups", ["status"])
         op.create_index("ix_crm_followups_sched", "crm_followups", ["scheduled_at"])
 
-    for col, coltype in [
-        ("customer_id", sa.Integer()),
-        ("preferred_contact_method", sa.String(30)),
-        ("source", sa.String(50)),
-        ("is_demo", sa.Boolean()),
+    for col, coltype, default in [
+        ("customer_id", sa.Integer(), None),
+        ("preferred_contact_method", sa.String(30), "phone"),
+        ("source", sa.String(50), "website"),
+        ("is_demo", sa.Boolean(), sa.text("false")),
     ]:
-        if not _col_exists("enquiries", col):
-            op.add_column("enquiries", sa.Column(col, coltype, nullable=True))
+        if _table_exists("enquiries") and not _col_exists("enquiries", col):
+            op.add_column("enquiries", sa.Column(col, coltype, nullable=True, server_default=default))
 
-    for col, coltype in [
-        ("lead_code", sa.String(40)),
-        ("customer_id", sa.Integer()),
-        ("customer_type", sa.String(30)),
-        ("listing_purpose", sa.String(30)),
-        ("property_type", sa.String(50)),
-        ("preferred_location", sa.String(120)),
-        ("budget_max_inr", sa.Numeric(14, 2)),
-        ("last_contacted_at", sa.DateTime(timezone=True)),
-        ("is_demo", sa.Boolean()),
+    for col, coltype, default in [
+        ("lead_code", sa.String(40), None),
+        ("customer_id", sa.Integer(), None),
+        ("customer_type", sa.String(30), "buyer"),
+        ("listing_purpose", sa.String(30), None),
+        ("property_type", sa.String(50), None),
+        ("preferred_location", sa.String(120), None),
+        ("budget_max_inr", sa.Numeric(14, 2), None),
+        ("last_contacted_at", sa.DateTime(timezone=True), None),
+        ("is_demo", sa.Boolean(), sa.text("false")),
     ]:
-        if not _col_exists("leads", col):
-            op.add_column("leads", sa.Column(col, coltype, nullable=True))
+        if _table_exists("leads") and not _col_exists("leads", col):
+            op.add_column("leads", sa.Column(col, coltype, nullable=True, server_default=default))
 
-    for col, coltype in [
-        ("customer_id", sa.Integer()),
-        ("lead_id", sa.Integer()),
-        ("is_demo", sa.Boolean()),
+    for col, coltype, default in [
+        ("customer_id", sa.Integer(), None),
+        ("lead_id", sa.Integer(), None),
+        ("is_demo", sa.Boolean(), sa.text("false")),
     ]:
-        if not _col_exists("site_visits", col):
-            op.add_column("site_visits", sa.Column(col, coltype, nullable=True))
+        if _table_exists("site_visits") and not _col_exists("site_visits", col):
+            op.add_column("site_visits", sa.Column(col, coltype, nullable=True, server_default=default))
 
 
 def downgrade() -> None:
