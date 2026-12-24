@@ -179,9 +179,25 @@ def _ensure_schema_columns() -> None:
 
 
 def _bootstrap_vercel_db() -> None:
-    """Auto-initialize schema and reference locations on Vercel without ever seeding demo accounts in production."""
+    """Auto-initialize schema and reference locations on Vercel without ever seeding demo accounts in production.
+
+    Fast-path: if the latest schema sentinel table & active Bengaluru locations already exist,
+    skip heavy metadata introspection (25+ sequential DB queries) so serverless cold starts stay fast.
+    """
     if os.environ.get("VERCEL") != "1":
         return
+
+    force_sync = os.environ.get("VERCEL_FORCE_SCHEMA_SYNC") == "1"
+    if not force_sync and not settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1 FROM nri_support_tickets LIMIT 1"))
+                conn.execute(text("SELECT is_demo FROM leads LIMIT 1"))
+                loc_cnt = conn.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
+                if loc_cnt >= 100:
+                    return
+        except Exception:
+            pass
 
     try:
         Base.metadata.create_all(bind=engine)
@@ -299,12 +315,16 @@ async def global_exception_handler(request: Request, exc: Exception):
 PUBLIC_CACHE_RULES: list[tuple[str, str]] = [
     ("/api/v1/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/v1/auth/mode", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/auth/mode", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/v1/locations/", "public, s-maxage=600, stale-while-revalidate=1200"),
     ("/api/locations/", "public, s-maxage=600, stale-while-revalidate=1200"),
     ("/api/v1/amenities", "public, s-maxage=600, stale-while-revalidate=1200"),
     ("/api/v1/insights/bengaluru", "public, s-maxage=120, stale-while-revalidate=300"),
     ("/api/v1/property-management/service-categories", "public, s-maxage=300, stale-while-revalidate=600"),
+    ("/api/v1/property-management/plans", "public, s-maxage=120, stale-while-revalidate=300"),
     ("/api/v1/properties/bengaluru", "public, s-maxage=60, stale-while-revalidate=180"),
+    ("/api/v1/properties", "public, s-maxage=30, stale-while-revalidate=120"),
 ]
 
 NEVER_CACHE_PREFIXES = (
@@ -335,7 +355,9 @@ async def add_security_headers(request: Request, call_next):
 
     path = request.url.path
     if "Cache-Control" not in response.headers:
-        if any(path.startswith(p) for p in NEVER_CACHE_PREFIXES) or request.headers.get("authorization"):
+        has_auth_cookie = bool(request.cookies.get("ih_access") or request.headers.get("authorization"))
+        is_public_auth_mode = path in ("/api/v1/auth/mode", "/api/auth/mode")
+        if not is_public_auth_mode and (any(path.startswith(p) for p in NEVER_CACHE_PREFIXES) or has_auth_cookie):
             response.headers["Cache-Control"] = "no-store"
         elif request.method == "GET" and response.status_code == 200:
             for prefix, cc_val in PUBLIC_CACHE_RULES:

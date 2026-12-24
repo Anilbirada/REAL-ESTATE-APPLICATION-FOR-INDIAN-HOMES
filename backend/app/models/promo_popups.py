@@ -21,7 +21,7 @@ class StoredMedia(Base):
     original_filename: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     mime_type: Mapped[str] = mapped_column(String(80), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    image_data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    image_data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False, deferred=True)
     is_private: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     uploaded_by_user_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True

@@ -86,17 +86,19 @@ export async function apiFetch<T = any>(
     }
   }
 
+  const isPublicRead = method === "GET" && !_auth && !rest.cache;
   const res = await fetch(`${API_V1}${path}`, {
     ...rest,
     method,
     headers,
     credentials: "include",
-    cache: "no-store",
+    cache: rest.cache || (isPublicRead ? "default" : "no-store"),
   });
 
   if (
     res.status === 401 &&
     !_retried &&
+    Boolean(getCsrfToken()) &&
     !NO_REFRESH_PREFIXES.some((prefix) => path.startsWith(prefix))
   ) {
     const refreshed = await tryRefreshSession();

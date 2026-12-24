@@ -158,7 +158,7 @@ class PropertyImage(Base):
     image_url: Mapped[str] = mapped_column(String(600), nullable=False)
     caption: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
-    image_data: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    image_data: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True, deferred=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

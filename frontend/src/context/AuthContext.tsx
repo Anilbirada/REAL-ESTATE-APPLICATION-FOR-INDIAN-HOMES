@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getCsrfToken } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
 
 export interface AuthUser {
@@ -124,6 +124,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUserData = useCallback(async () => {
+    // Fast-path for guests: if no session CSRF cookie exists, skip wasted /auth/me 401 round-trip
+    if (typeof document !== "undefined" && !getCsrfToken()) {
+      setUser(null);
+      setWishlistIds([]);
+      setCompareIds([]);
+      setUnreadNotifications(0);
+      setLoading(false);
+      return;
+    }
     try {
       const me = await apiFetch("/auth/me", { auth: true });
       setUser(me.user);
