@@ -1,4 +1,7 @@
+import json
 import os
+import time
+import uuid
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +17,7 @@ from app.api.v1 import auth, otp, locations, properties, crm, bookings, rentals,
 from app.api.v1.admin import get_public_site_config
 from app.otp.exceptions import OtpEngineError
 from app.sms.provider_factory import get_sms_provider_status
+from app.services.esign_provider import get_esign_provider_status, get_estamp_provider_status
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -188,13 +192,23 @@ def _bootstrap_vercel_db() -> None:
         return
 
     force_sync = os.environ.get("VERCEL_FORCE_SCHEMA_SYNC") == "1"
-    if not force_sync and not settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
+    if not force_sync:
         try:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1 FROM nri_support_tickets LIMIT 1"))
                 conn.execute(text("SELECT is_demo FROM leads LIMIT 1"))
                 loc_cnt = conn.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
-                if loc_cnt >= 100:
+                sa_ready = True
+                if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
+                    from app.core.security import normalize_phone
+                    norm_sa = normalize_phone(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91")
+                    if norm_sa:
+                        sa_exists = conn.execute(
+                            text("SELECT 1 FROM users WHERE normalized_mobile = :m OR phone = :m LIMIT 1"),
+                            {"m": norm_sa},
+                        ).scalar()
+                        sa_ready = bool(sa_exists)
+                if loc_cnt >= 100 and sa_ready:
                     return
         except Exception:
             pass
@@ -347,11 +361,31 @@ NEVER_CACHE_PREFIXES = (
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    req_id = (request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16])[:64]
+    t0 = time.perf_counter()
     response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Response-Time-Ms"] = str(elapsed_ms)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(self), camera=()"
+
+    if elapsed_ms >= 1500.0 or response.status_code >= 500:
+        print(
+            json.dumps(
+                {
+                    "event": "http_observability",
+                    "request_id": req_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": elapsed_ms,
+                }
+            )
+        )
 
     path = request.url.path
     if "Cache-Control" not in response.headers:
@@ -478,15 +512,38 @@ def public_site_config():
 @app.get("/health", tags=["System"])
 def health_check():
     db_status = "ok"
+    t0 = time.perf_counter()
     try:
         with SessionLocal() as db:
             db.execute(text("SELECT 1"))
     except Exception:
         db_status = "error"
+    db_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    wa_configured = bool(settings.WHATSAPP_ACCESS_TOKEN and settings.WHATSAPP_PHONE_NUMBER_ID)
+    pay_configured = bool(os.environ.get("RAZORPAY_KEY_ID") and os.environ.get("RAZORPAY_KEY_SECRET"))
+    sms_status = get_sms_provider_status()
+
     return {
         "status": "healthy" if db_status == "ok" else "degraded",
         "service": settings.APP_NAME,
         "environment": settings.APP_ENV,
         "database": db_status,
-        "sms": get_sms_provider_status(),
+        "db_latency_ms": db_ms,
+        "sms": sms_status,
+        "integrations": {
+            "sms": sms_status,
+            "whatsapp": {
+                "provider": "meta_cloud_api" if wa_configured else "fallback_wa_me_deep_link",
+                "configured": wa_configured,
+                "missing": [] if wa_configured else ["WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"],
+            },
+            "esign": get_esign_provider_status(),
+            "estamp": get_estamp_provider_status(),
+            "payment": {
+                "provider": "razorpay" if pay_configured else "unconfigured",
+                "configured": pay_configured,
+                "missing": [] if pay_configured else ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+            },
+        },
     }
