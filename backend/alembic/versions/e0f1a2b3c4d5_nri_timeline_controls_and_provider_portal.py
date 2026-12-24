@@ -18,6 +18,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    # Ensure all base tables (including property_management_cases) exist on Render/fresh DBs before adding FK tables
+    import app.models  # noqa: F401
+    from app.db.session import Base
+    Base.metadata.create_all(bind=bind, checkfirst=True)
+
     inspector = sa.inspect(bind)
     existing = set(inspector.get_table_names())
 
