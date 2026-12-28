@@ -8,7 +8,7 @@ import {
   localeToShort,
   translate,
 } from "@/i18n";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getCsrfToken } from "@/lib/api";
 
 export type AppLang = ShortLang;
 export type { SupportedLocale };
@@ -73,8 +73,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       if (typeof document !== "undefined") {
         document.documentElement.lang = norm;
       }
-      if (options?.syncBackend !== false) {
-        // Best-effort sync to authenticated user profile; silently ignored for guests (401)
+      if (options?.syncBackend !== false && typeof document !== "undefined" && Boolean(getCsrfToken())) {
+        // Sync to authenticated user profile only when a session cookie exists (avoids guest 401s)
         apiFetch("/user/language-preference", {
           method: "PUT",
           auth: true,

@@ -70,7 +70,8 @@ function DesktopPrimaryNav() {
   const { t } = useLanguage();
   return (
     <nav
-      className="hidden lg:flex items-center gap-1 xl:gap-1.5"
+      className="hidden lg:flex min-w-0 flex-1 items-center gap-0.5 xl:gap-1 overflow-x-auto px-1"
+      style={{ scrollbarWidth: "none" }}
       aria-label="Main Navigation"
     >
       {PRIMARY_NAV_LINKS.map((link) => {
@@ -80,7 +81,7 @@ function DesktopPrimaryNav() {
             key={link.key}
             href={link.href}
             aria-current={active ? "page" : undefined}
-            className={`relative rounded-xl px-2.5 py-2 text-xs xl:text-[13px] font-extrabold whitespace-nowrap transition-all duration-150 ${
+            className={`relative shrink-0 rounded-xl px-2 py-2 text-xs font-extrabold whitespace-nowrap transition-all duration-150 ${
               active
                 ? "shadow-sm ring-1 ring-[var(--color-accent)]"
                 : "hover:opacity-85"
