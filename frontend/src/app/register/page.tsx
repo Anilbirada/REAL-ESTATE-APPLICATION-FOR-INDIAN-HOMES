@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, User, UserPlus } from "lucide-react";
 import { useAuth, OtpSendResponse } from "@/context/AuthContext";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { ApiError } from "@/lib/api";
 import AuthShell from "@/components/auth/AuthShell";
 import MobileNumberInput, { isValidIndianMobile } from "@/components/auth/MobileNumberInput";
@@ -19,6 +20,7 @@ function sanitizeNextUrl(raw: string | null): string {
 function RegisterInner() {
   const { authMode, sendOtp, resendOtp, verifyOtp, registerWithPassword } = useAuth();
   const { config } = useSiteConfig();
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = sanitizeNextUrl(searchParams.get("next"));
@@ -174,22 +176,20 @@ function RegisterInner() {
   };
 
   return (
-    <AuthShell badge="Free Registration">
+    <AuthShell badge={t("common.nav.register")}>
       {!challenge ? (
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-            Create Your Free Account
+            {t("auth.registerTitle")}
           </h1>
           <p className="mt-2 text-sm text-slate-600">
-            {authMode === "password"
-              ? "Register with your Indian mobile number and a secure password — 100% free."
-              : "Verify your Indian mobile number with a 6-digit OTP — no password required."}
+            {t("auth.registerSubtitle")}
           </p>
 
           <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
             <div>
               <label htmlFor="reg-fullname" className="block text-sm font-bold text-slate-800">
-                Full Name <span className="text-amber-600">*</span>
+                {t("auth.fullName")} <span className="text-amber-600">*</span>
               </label>
               <div className="relative mt-1.5">
                 <User className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-blue-700/70" />
@@ -199,7 +199,7 @@ function RegisterInner() {
                   disabled={busy}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Aarav Sharma"
+                  placeholder={t("auth.fullNamePlaceholder")}
                   className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 text-base font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
               </div>
@@ -216,7 +216,7 @@ function RegisterInner() {
 
             <div>
               <label htmlFor="reg-email" className="block text-sm font-bold text-slate-800">
-                Email Address <span className="text-xs font-normal text-slate-500">(Optional)</span>
+                {t("auth.emailOptional")}
               </label>
               <div className="relative mt-1.5">
                 <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-blue-700/70" />
@@ -234,7 +234,7 @@ function RegisterInner() {
 
             <div>
               <label htmlFor="reg-role" className="block text-sm font-bold text-slate-800">
-                I am a
+                {t("auth.accountRole")}
               </label>
               <select
                 id="reg-role"
@@ -243,11 +243,11 @@ function RegisterInner() {
                 onChange={(e) => setRole(e.target.value)}
                 className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
               >
-                <option value="buyer">Buyer — Search, Shortlist &amp; Save Homes</option>
-                <option value="owner">Property Owner — Post Property Free</option>
-                <option value="agent">Real Estate Agent — CRM &amp; Listings</option>
-                <option value="builder">Builder / Developer — Manage Projects</option>
-                <option value="tenant">Tenant — Rent Portal</option>
+                <option value="buyer">{t("auth.roleBuyer")}</option>
+                <option value="owner">{t("auth.roleOwner")}</option>
+                <option value="agent">{t("auth.roleAgent")}</option>
+                <option value="builder">{t("auth.roleBuilder")}</option>
+                <option value="tenant">{t("pages.tenantPortal.badge")}</option>
               </select>
             </div>
 
@@ -255,7 +255,7 @@ function RegisterInner() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label htmlFor="reg-password" className="block text-sm font-bold text-slate-800">
-                    Password <span className="text-amber-600">*</span>
+                    {t("auth.password")} <span className="text-amber-600">*</span>
                   </label>
                   <div className="relative mt-1.5">
                     <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-blue-700/70" />
@@ -282,7 +282,7 @@ function RegisterInner() {
                 </div>
                 <div>
                   <label htmlFor="reg-confirm-password" className="block text-sm font-bold text-slate-800">
-                    Confirm Password <span className="text-amber-600">*</span>
+                    {t("auth.confirmPassword")} <span className="text-amber-600">*</span>
                   </label>
                   <div className="relative mt-1.5">
                     <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-blue-700/70" />
@@ -311,15 +311,15 @@ function RegisterInner() {
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
               <span className="leading-relaxed">
-                I agree to the{" "}
+                {t("auth.acceptTermsPrefix")}{" "}
                 <Link
                   href="/terms-and-conditions"
                   target="_blank"
                   className="font-bold text-blue-700 underline"
                 >
-                  Terms and Conditions
+                  {t("auth.termsLink")}
                 </Link>{" "}
-                and Privacy Policy, and consent to receive a one-time SMS verification code.
+                {t("auth.andWord")} {t("auth.privacyLink")}
               </span>
             </label>
 

@@ -10,6 +10,7 @@ import {
   getRecentLocations,
   saveRecentLocation,
 } from "@/lib/locations";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface PropertySearchBarProps {
   regions: BengaluruRegion[];
@@ -50,6 +51,7 @@ const PROPERTY_TYPE_OPTIONS = [
 
 export default function PropertySearchBar({ regions, allLocalities }: PropertySearchBarProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [purpose, setPurpose] = useState<"buy" | "rent" | "commercial">("buy");
   const [selectedRegion, setSelectedRegion] = useState("");
   const [localityInput, setLocalityInput] = useState("");
@@ -179,9 +181,9 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
         >
           {(
             [
-              { key: "buy", label: "Buy" },
-              { key: "rent", label: "Rent" },
-              { key: "commercial", label: "Commercial" },
+              { key: "buy", label: t("homepage.buyTab") },
+              { key: "rent", label: t("homepage.rentTab") },
+              { key: "commercial", label: t("homepage.commercialTab") },
             ] as const
           ).map((item) => {
             const active = purpose === item.key;
@@ -275,7 +277,7 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
                 setLocalityInput(e.target.value);
                 setShowSuggestions(true);
               }}
-              placeholder="Search 100+ Bengaluru localities..."
+              placeholder={t("homepage.searchPlaceholder")}
               className="input-premium pl-9"
             />
           </div>
@@ -399,7 +401,7 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
             className="btn-gradient-primary w-full min-h-[42px] text-xs font-extrabold sm:text-sm"
           >
             <Search className="h-4 w-4" />
-            Search Properties
+            {t("homepage.searchButton")}
           </button>
         </div>
 
@@ -465,7 +467,7 @@ export default function PropertySearchBar({ regions, allLocalities }: PropertySe
             className="text-[11px] font-bold uppercase tracking-wider mr-1"
             style={{ color: "var(--color-text-muted)" }}
           >
-            Popular Localities:
+            {t("common.footer.popularLocalities")}:
           </span>
           {popularLocalities.map((l) => (
             <Link

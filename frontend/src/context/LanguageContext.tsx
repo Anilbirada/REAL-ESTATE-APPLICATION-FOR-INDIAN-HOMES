@@ -21,7 +21,11 @@ interface LanguageContextValue {
   setLocale: (next: SupportedLocale | AppLang, options?: { syncBackend?: boolean }) => void;
   setLang: (next: AppLang | SupportedLocale) => void;
   syncFromUserProfile: (preferred?: string | null) => void;
-  t: (key: string, fallback?: string) => string;
+  t: (
+    key: string,
+    fallbackOrParams?: string | Record<string, string | number>,
+    maybeParams?: Record<string, string | number>
+  ) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue>({
@@ -30,7 +34,7 @@ const LanguageContext = createContext<LanguageContextValue>({
   setLocale: () => {},
   setLang: () => {},
   syncFromUserProfile: () => {},
-  t: (k, f) => translate("en-IN", k, f),
+  t: (k, f, p) => translate("en-IN", k, f, p),
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -103,7 +107,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const t = useCallback(
-    (key: string, fallback?: string) => translate(locale, key, fallback),
+    (
+      key: string,
+      fallbackOrParams?: string | Record<string, string | number>,
+      maybeParams?: Record<string, string | number>
+    ) => translate(locale, key, fallbackOrParams, maybeParams),
     [locale]
   );
 

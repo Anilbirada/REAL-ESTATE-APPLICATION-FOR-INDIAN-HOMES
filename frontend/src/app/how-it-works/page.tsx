@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, XCircle, ShieldCheck, ArrowRight, Globe2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 const WORKFLOW_STEPS = [
   "Property owners register free, subject to published terms.",
@@ -19,6 +20,7 @@ const WORKFLOW_STEPS = [
 ];
 
 export default function HowItWorksPricingPage() {
+  const { t } = useLanguage();
   const [plans, setPlans] = useState<any[]>([]);
   const [pledge, setPledge] = useState("0% Property Brokerage – Transparent Property Management.");
 
@@ -36,20 +38,20 @@ export default function HowItWorksPricingPage() {
       <section className="bg-gradient-to-br from-[#0B2245] via-[#133A6E] to-[#0D6E5B] py-14 text-white">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 text-center space-y-4">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300">
-            <ShieldCheck className="h-4 w-4" /> 0% Property Brokerage – Transparent Property Management
+            <ShieldCheck className="h-4 w-4" /> {t("pages.howItWorks.badge")}
           </span>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight">
-            How Indian Homes Properties Works
+            {t("pages.howItWorks.title")}
           </h1>
           <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-100">
-            &ldquo;Your Property. Your Control. Our Responsibility.&rdquo; — {pledge}
+            {t("pages.howItWorks.subtitle")}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link href="/my-property-services" className="btn-gradient-emerald !px-5 !py-3 text-xs sm:text-sm font-extrabold">
-              Open NRI Owner Dashboard <ArrowRight className="h-4 w-4" />
+              {t("pages.nri.dashboardTitle")} <ArrowRight className="h-4 w-4" />
             </Link>
             <Link href="/tenant-portal" className="rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-xs sm:text-sm font-bold text-white hover:bg-white/20">
-              Open Tenant Portal (0% Brokerage)
+              {t("pages.tenantPortal.badge")}
             </Link>
           </div>
         </div>

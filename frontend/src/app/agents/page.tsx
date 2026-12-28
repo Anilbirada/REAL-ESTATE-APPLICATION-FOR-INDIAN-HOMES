@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { Star, ShieldCheck, Phone, Mail, MapPin, Briefcase } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function AgentsPage() {
+  const { t } = useLanguage();
   const [agents, setAgents] = useState<any[]>([]);
   const [city, setCity] = useState("");
   const [loading, setLoading] = useState(true);
@@ -21,13 +23,13 @@ export default function AgentsPage() {
       <div className="border-b border-slate-200 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold text-slate-900">Top-Rated Real Estate Agents</h1>
-            <p className="mt-1 text-sm text-slate-600">Connect with RERA-registered property advisors across India</p>
+            <h1 className="text-3xl font-extrabold text-slate-900">{t("pages.agents.title")}</h1>
+            <p className="mt-1 text-sm text-slate-600">{t("pages.agents.subtitle")}</p>
           </div>
           <input
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            placeholder="Filter by city (e.g. Bengaluru, Mumbai)..."
+            placeholder={t("pages.agents.searchPlaceholder")}
             className="input-premium !w-72"
           />
         </div>

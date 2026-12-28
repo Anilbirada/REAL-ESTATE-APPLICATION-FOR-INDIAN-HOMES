@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { Building2, Award, MapPin, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function BuildersPage() {
+  const { t } = useLanguage();
   const [builders, setBuilders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,8 +20,8 @@ export default function BuildersPage() {
     <div className="min-h-screen bg-slate-50/60 pb-16">
       <div className="border-b border-slate-200 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <h1 className="text-3xl font-extrabold text-slate-900">Popular Indian Real Estate Builders</h1>
-          <p className="mt-1 text-sm text-slate-600">Trusted residential & commercial developers with RERA-registered projects</p>
+          <h1 className="text-3xl font-extrabold text-slate-900">{t("pages.builders.title")}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t("pages.builders.subtitle")}</p>
         </div>
       </div>
 

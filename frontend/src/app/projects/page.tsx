@@ -6,6 +6,7 @@ import { Building2, MapPin, ShieldCheck, Sparkles, ArrowRight } from "lucide-rea
 import { apiFetch } from "@/lib/api";
 import PropertyCard, { PropertySummary } from "@/components/PropertyCard";
 import { fetchBengaluruRegions, BengaluruRegion } from "@/lib/locations";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface BuilderItem {
   id: number;
@@ -17,6 +18,7 @@ interface BuilderItem {
 }
 
 export default function ProjectsPage() {
+  const { t } = useLanguage();
   const [projects, setProjects] = useState<PropertySummary[]>([]);
   const [builders, setBuilders] = useState<BuilderItem[]>([]);
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
@@ -52,14 +54,13 @@ export default function ProjectsPage() {
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider"
                 style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-card)", color: "var(--color-accent)" }}
               >
-                <Sparkles className="h-3.5 w-3.5" /> Bengaluru New Launches
+                <Sparkles className="h-3.5 w-3.5" /> {t("pages.projects.badge")}
               </span>
               <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-5xl">
-                Newly Launched Projects in Bengaluru
+                {t("pages.projects.title")}
               </h1>
               <p className="mt-2 max-w-2xl text-sm sm:text-base text-[var(--color-text-muted)]">
-                Discover RERA-ready residential communities, luxury villas, and flagship developments across North, South,
-                East, West &amp; Central Bengaluru.
+                {t("pages.projects.subtitle")}
               </p>
             </div>
             <Link href="/post-property" className="btn-gradient-primary">

@@ -16,6 +16,7 @@ import {
 } from "@/lib/locations";
 import PropertyCard, { PropertySummary } from "@/components/PropertyCard";
 import PropertyMap from "@/components/PropertyMap";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function PropertiesExplorer({
   initialListingType = "",
@@ -28,6 +29,7 @@ export function PropertiesExplorer({
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { t } = useLanguage();
 
   const [filters, setFilters] = useState({
     q: searchParams.get("q") || "",
@@ -211,21 +213,21 @@ export function PropertiesExplorer({
               </p>
               <h1 className="mt-1 text-3xl font-extrabold text-slate-900">
                 {filters.company_managed
-                  ? "Managed by Indian Homes"
+                  ? t("common.nav.managedByUs")
                   : filters.is_resale
-                  ? "Resale Properties in Bengaluru"
+                  ? t("homepage.resaleHeading")
                   : activeLocalityObj
-                  ? `Properties in ${activeLocalityObj.locality}, ${activeLocalityObj.region_name}`
+                  ? `${t("properties.searchHeading")} — ${activeLocalityObj.locality}, ${activeLocalityObj.region_name}`
                   : activeRegionObj
-                  ? `Properties in ${activeRegionObj.name}`
+                  ? `${t("properties.searchHeading")} — ${activeRegionObj.name}`
                   : filters.localities
-                  ? `Bengaluru Properties in ${filters.localities}`
-                  : "Explore Bengaluru Properties"}
+                  ? `${t("properties.searchHeading")} — ${filters.localities}`
+                  : t("properties.searchHeading")}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Showing <span className="font-bold text-blue-700">{data.total}</span> matching Bengaluru properties
+                <span className="font-bold text-blue-700">{data.total}</span> {t("properties.searchResults")}
                 <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                  0% Brokerage on Direct Owner Listings
+                  {t("homepage.zeroBrokerageBadgeLabel")}
                 </span>
               </p>
 
@@ -233,11 +235,11 @@ export function PropertiesExplorer({
               <div className="mt-4 flex flex-wrap items-center gap-2" role="tablist" aria-label="Property Category Filter">
                 {(
                   [
-                    { id: "all", label: "ALL PROPERTIES" },
-                    { id: "buy", label: "BUY" },
-                    { id: "rent", label: "RENT" },
-                    { id: "commercial", label: "COMMERCIAL" },
-                    { id: "resale", label: "RESALE" },
+                    { id: "all", label: t("common.footer.allBengaluruProperties") },
+                    { id: "buy", label: t("homepage.buyTab") },
+                    { id: "rent", label: t("homepage.rentTab") },
+                    { id: "commercial", label: t("homepage.commercialTab") },
+                    { id: "resale", label: t("homepage.resaleTab") },
                   ] as const
                 ).map((tab) => {
                   const active = activeCategoryMode === tab.id;

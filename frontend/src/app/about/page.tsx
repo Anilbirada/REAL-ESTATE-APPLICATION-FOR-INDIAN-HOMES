@@ -4,8 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Building2, CheckCircle2, Globe2, MapPin, ShieldCheck, Sparkles, Users, ArrowRight } from "lucide-react";
 import { fetchBengaluruRegions, BengaluruRegion } from "@/lib/locations";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function AboutPage() {
+  const { t } = useLanguage();
   const [regions, setRegions] = useState<BengaluruRegion[]>([]);
 
   useEffect(() => {
@@ -28,22 +30,20 @@ export default function AboutPage() {
               className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wider"
               style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-card)", color: "var(--color-accent)" }}
             >
-              <Sparkles className="h-3.5 w-3.5" /> About INDIAN HOMES
+              <Sparkles className="h-3.5 w-3.5" /> {t("pages.about.badge")}
             </span>
             <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl">
-              Bengaluru&apos;s Transparent, Zero-Barrier Real Estate Ecosystem
+              {t("pages.about.title")}
             </h1>
             <p className="mt-4 text-base leading-relaxed text-[var(--color-text-muted)]">
-              INDIAN HOMES connects homebuyers, tenants, property owners, real estate agents, and builders across all
-              5 regions and {totalLocalities} localities of Bengaluru, Karnataka — with 100% free instant property posting,
-              RERA-ready transparency, CRM, bookings, and rental management under one roof.
+              {t("pages.about.subtitle")}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/properties/bengaluru" className="btn-gradient-primary">
-                Explore Bengaluru Properties <ArrowRight className="h-4 w-4" />
+                {t("pages.about.ctaButton")} <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/post-property" className="btn-gradient-emerald">
-                Post Your Property FREE
+                {t("homepage.postPropertyFreeCta")}
               </Link>
             </div>
           </div>
@@ -78,11 +78,9 @@ export default function AboutPage() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="card-premium p-8">
             <ShieldCheck className="h-8 w-8" style={{ color: "var(--color-accent)" }} />
-            <h2 className="mt-4 text-2xl font-extrabold">Our Mission</h2>
+            <h2 className="mt-4 text-2xl font-extrabold">{t("pages.about.missionTitle")}</h2>
             <p className="mt-3 text-sm leading-relaxed text-[var(--color-text-muted)]">
-              To make buying, selling, and renting real estate in Bengaluru effortless, trustworthy, and accessible to
-              everyone — empowering individual owners to list properties for free without brokerage barriers while
-              giving enterprises and agents powerful digital CRM and management tools.
+              {t("pages.about.missionBody")}
             </p>
           </div>
           <div className="card-premium p-8">

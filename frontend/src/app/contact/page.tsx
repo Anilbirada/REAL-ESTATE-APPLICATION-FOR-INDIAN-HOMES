@@ -4,9 +4,11 @@ import React, { useState } from "react";
 import { Mail, MapPin, Phone, Send, CheckCircle2, Clock, MessageCircle, Facebook, Instagram, Youtube, Linkedin } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function ContactPage() {
   const { config } = useSiteConfig();
+  const { t } = useLanguage();
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "" });
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,19 +46,19 @@ export default function ContactPage() {
     <div className="min-h-screen bg-[var(--color-surface)] py-14 transition-colors duration-300">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
         <div className="text-center">
-          <h1 className="text-3xl font-extrabold text-slate-900 sm:text-4xl">Contact {config.company_name}</h1>
+          <h1 className="text-3xl font-extrabold text-slate-900 sm:text-4xl">{t("pages.contact.title")}</h1>
           <p className="mt-2 text-slate-600">
-            Have a question about buying, selling, renting, or free property listing in Bengaluru? We&apos;re here to help.
+            {t("pages.contact.subtitle")}
           </p>
         </div>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
             {[
-              { icon: MapPin, title: "Office Address", value: config.office_address },
-              { icon: Phone, title: "Contact Mobile / Phone", value: config.contact_phone },
-              { icon: Mail, title: "Official Email", value: config.contact_email },
-              { icon: Clock, title: "Business Hours", value: config.business_hours },
+              { icon: MapPin, title: t("pages.contact.officeTitle"), value: config.office_address },
+              { icon: Phone, title: t("pages.contact.phoneTitle"), value: config.contact_phone },
+              { icon: Mail, title: t("pages.contact.emailTitle"), value: config.contact_email },
+              { icon: Clock, title: t("pages.contact.hoursTitle"), value: config.business_hours },
             ].map((c) => (
               <div key={c.title} className="card-premium p-5 flex items-start gap-4">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
@@ -102,16 +104,16 @@ export default function ContactPage() {
 
           <div className="card-premium p-6 sm:p-8 lg:col-span-7 space-y-6">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Send Us a Message</h2>
+              <h2 className="text-xl font-bold text-slate-900">{t("pages.contact.formTitle")}</h2>
               <form onSubmit={handleSubmit} className="mt-5 space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <input required placeholder="Full Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-premium" />
-                  <input required type="email" placeholder="Email Address" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-premium" />
+                  <input required placeholder={t("pages.contact.nameLabel")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-premium" />
+                  <input required type="email" placeholder={t("pages.contact.emailLabel")} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-premium" />
                 </div>
-                <input required placeholder="Mobile Number (+91...)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-premium" />
-                <textarea required rows={4} placeholder="Tell us about your property requirement..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-premium" />
+                <input required placeholder={t("pages.contact.phoneLabel")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="input-premium" />
+                <textarea required rows={4} placeholder={t("pages.contact.messageLabel")} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input-premium" />
                 <button type="submit" disabled={busy} className="btn-gradient-primary w-full py-3">
-                  <Send className="h-4 w-4" /> {busy ? "Submitting..." : "Submit Enquiry"}
+                  <Send className="h-4 w-4" /> {busy ? t("pages.contact.sending") : t("pages.contact.sendButton")}
                 </button>
                 {statusMsg && (
                   <p className={`flex items-center gap-2 rounded-xl p-3 text-sm font-semibold ${statusMsg.startsWith("Error") ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>

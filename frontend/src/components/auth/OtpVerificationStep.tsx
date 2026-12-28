@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, Clock, RefreshCw, ShieldCheck } from "lucide-react";
 import OtpInput from "@/components/OtpInput";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface OtpVerificationStepProps {
   maskedMobile: string;
@@ -39,6 +40,7 @@ export default function OtpVerificationStep({
   error = "",
   successMsg = "",
 }: OtpVerificationStepProps) {
+  const { t } = useLanguage();
   const [cooldown, setCooldown] = useState(initialCooldownSeconds);
   const [expiry, setExpiry] = useState(initialExpirySeconds);
 
@@ -73,10 +75,10 @@ export default function OtpVerificationStep({
     <form onSubmit={onVerify} className="space-y-6">
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-          Verify Your Mobile Number
+          {t("auth.verifyOtp")}
         </h1>
         <p className="mt-2 text-sm text-slate-600">
-          Enter the six-digit OTP sent to{" "}
+          {t("auth.otpSentTo")}{" "}
           <span className="font-bold text-blue-800">{maskedMobile}</span>.
         </p>
       </div>

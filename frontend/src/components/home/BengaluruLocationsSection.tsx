@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { Compass, MapPin, ArrowRight } from "lucide-react";
 import { BengaluruRegion, BengaluruLocality } from "@/lib/locations";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface BengaluruLocationsSectionProps {
   regions: BengaluruRegion[];
@@ -24,6 +25,7 @@ export default function BengaluruLocationsSection({
   regions,
   localities,
 }: BengaluruLocationsSectionProps) {
+  const { t } = useLanguage();
   const orderedRegions = useMemo(() => {
     const bySlug = new Map(regions.map((r) => [r.slug, r]));
     const ordered = REGION_DISPLAY_ORDER.map((slug) => bySlug.get(slug)).filter(
@@ -54,13 +56,13 @@ export default function BengaluruLocationsSection({
               className="text-xs font-bold uppercase tracking-wider"
               style={{ color: "var(--color-accent)" }}
             >
-              Explore Bangalore Locations
+              {t("homepage.exploreBengaluruLocations")}
             </p>
             <h2
               className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl"
               style={{ color: "var(--color-text)" }}
             >
-              Properties Across 5 Bangalore Zones
+              {t("pages.homeWidgets.exploreLocationsTitle")}
             </h2>
           </div>
           <Link
@@ -68,7 +70,7 @@ export default function BengaluruLocationsSection({
             className="inline-flex items-center gap-1 text-sm font-bold hover:underline"
             style={{ color: "var(--color-primary)" }}
           >
-            Browse All Localities <ArrowRight className="h-4 w-4" />
+            {t("homepage.viewAll")} <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
@@ -112,7 +114,7 @@ export default function BengaluruLocationsSection({
                         color: "var(--color-primary)",
                       }}
                     >
-                      {reg.property_count} Listings
+                      {t("pages.homeWidgets.listings", { count: reg.property_count || 0 })}
                     </span>
                   </div>
 
@@ -146,7 +148,7 @@ export default function BengaluruLocationsSection({
                     className="inline-flex items-center gap-1.5 text-xs font-extrabold hover:underline"
                     style={{ color: "var(--color-primary)" }}
                   >
-                    Explore {displayTitle} <ArrowRight className="h-3.5 w-3.5" />
+                    {t("pages.homeWidgets.exploreZone")} <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                   {zoneLocalities.length > 6 && (
                     <span

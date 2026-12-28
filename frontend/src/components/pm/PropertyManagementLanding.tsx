@@ -7,6 +7,7 @@ import {
   CheckCircle2, ArrowRight, Globe2, Building2, Handshake, X, Loader2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 const COUNTRY_CODES = [
   { code: "+91", label: "🇮🇳 +91 (India)" },
@@ -44,6 +45,7 @@ const WHY_CHOOSE = [
 ];
 
 export default function PropertyManagementLanding() {
+  const { t } = useLanguage();
   const [categories, setCategories] = useState<any[]>([]);
   const [form, setForm] = useState({
     full_name: "",
@@ -122,24 +124,24 @@ export default function PropertyManagementLanding() {
             {/* Left Value Prop */}
             <div className="lg:col-span-7 space-y-5 pt-2">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300 backdrop-blur-sm">
-                <Globe2 className="h-4 w-4" /> Indian Homes NRI &amp; Property Management • Bengaluru
+                <Globe2 className="h-4 w-4" /> {t("pages.nri.badge")}
               </span>
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight">
-                MANAGE YOUR INDIAN PROPERTY FROM ANYWHERE IN THE WORLD.
+                {t("pages.nri.heroTitle")}
               </h1>
               <p className="text-base sm:text-lg font-bold text-amber-300">
-                &ldquo;Your Property in India. Our Responsibility. Your Control From Anywhere.&rdquo;
+                &ldquo;{t("pages.nri.heroSubtitle")}&rdquo;
               </p>
               <p className="text-sm sm:text-base text-slate-100/90 leading-relaxed max-w-2xl">
-                Complete Bengaluru NRI Property Management: Buy, Rent, Verified Tenant Management, Remote Rental Agreements, Online Digital Signing, Rent Management, Owner-Approved Maintenance, Inspections, Financial Reports &amp; Legal Document Vault.
+                {t("pages.nri.noHiddenBrokerage")}
               </p>
 
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link href="/my-property-services" className="btn-gradient-emerald !px-5 !py-3 text-xs sm:text-sm font-extrabold">
-                  <Building2 className="h-4 w-4" /> GET STARTED – NRI PROPERTY MANAGEMENT
+                  <Building2 className="h-4 w-4" /> {t("pages.nri.getStarted")}
                 </Link>
                 <Link href="/register?next=/my-property-services" className="rounded-xl border border-amber-300/60 bg-amber-400/20 px-4 py-3 text-xs sm:text-sm font-extrabold text-amber-200 backdrop-blur-sm transition hover:bg-amber-400/30">
-                  NRI Owner Register / Login
+                  {t("pages.nri.registerOwner")}
                 </Link>
                 <Link href="/nri-demo" className="rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-xs sm:text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/20">
                   NRI Demo Mode (5 Sample Cases)

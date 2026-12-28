@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { apiFetch, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const CHART_COLORS = ["#1D4ED8", "#059669", "#D97706", "#7C3AED", "#0284C7", "#E11D48", "#0D9488"];
 
@@ -42,6 +43,7 @@ const KPI_ACCENTS = [
 
 export default function ExecutiveDashboardPage() {
   const { user, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [data, setData] = useState<any | null>(null);
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,14 +120,14 @@ export default function ExecutiveDashboardPage() {
     }
   };
 
-  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading Executive Dashboard...</div>;
+  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">{t("common.actions.loading")}</div>;
 
   if (!user || !isAuthorized) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-        <h1 className="text-2xl font-extrabold text-slate-900">Executive Business Intelligence Dashboard</h1>
-        <p className="text-sm text-slate-600">Sign in with an authorized Admin, Sales Manager, or Agent account to access live KPIs, analytics, and CRM insights.</p>
-        <Link href="/login?next=/executive-dashboard" className="btn-gradient-primary">Sign In to Continue</Link>
+        <h1 className="text-2xl font-extrabold text-slate-900">{t("pages.executive.title")}</h1>
+        <p className="text-sm text-slate-600">{t("pages.executive.subtitle")}</p>
+        <Link href="/login?next=/executive-dashboard" className="btn-gradient-primary">{t("common.nav.login")}</Link>
       </div>
     );
   }
@@ -145,7 +147,7 @@ export default function ExecutiveDashboardPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-blue-600 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
-                Executive BI • Bengaluru
+                {t("pages.executive.badge")}
               </span>
               {filters.include_demo && (
                 <span className="rounded-full bg-amber-100 px-3 py-0.5 text-[10px] font-extrabold uppercase text-amber-800">
@@ -153,15 +155,15 @@ export default function ExecutiveDashboardPage() {
                 </span>
               )}
             </div>
-            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">Indian Homes Executive Dashboard</h1>
-            <p className="text-xs text-slate-500">Real-time database KPIs, property analytics, CRM conversion funnels, and management alerts.</p>
+            <h1 className="mt-1.5 text-2xl font-extrabold text-slate-900">{t("pages.executive.title")}</h1>
+            <p className="text-xs text-slate-500">{t("pages.executive.subtitle")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/crm" className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-blue-700 inline-flex items-center gap-1.5">
-              Open CRM Suite <ArrowUpRight className="h-3.5 w-3.5" />
+              {t("pages.crm.badge")} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
             <button type="button" onClick={() => load(filters)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5">
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {t("common.actions.refresh")}
             </button>
           </div>
         </div>

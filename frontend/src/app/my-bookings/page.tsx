@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Calendar, Clock, MapPin, CheckCircle2, XCircle, ExternalLink } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function MyBookingsPage() {
   const { user, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
@@ -45,14 +47,14 @@ export default function MyBookingsPage() {
     }
   };
 
-  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading your bookings...</div>;
+  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">{t("common.actions.loading")}</div>;
 
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-        <h1 className="text-2xl font-extrabold">My Short-Term Stay Bookings</h1>
-        <p className="text-sm text-[var(--color-text-muted)]">Sign in with your mobile number to view and manage your Bengaluru stay bookings.</p>
-        <Link href="/login?next=/my-bookings" className="btn-gradient-primary">Login to View Bookings</Link>
+        <h1 className="text-2xl font-extrabold">{t("pages.bookings.title")}</h1>
+        <p className="text-sm text-[var(--color-text-muted)]">{t("validation.loginRequired")}</p>
+        <Link href="/login?next=/my-bookings" className="btn-gradient-primary">{t("common.nav.login")}</Link>
       </div>
     );
   }
@@ -62,10 +64,10 @@ export default function MyBookingsPage() {
       <div className="mx-auto max-w-5xl px-4 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-[var(--color-text)]">My Short-Term Stay Bookings</h1>
-            <p className="text-xs text-[var(--color-text-muted)]">Track confirmed hourly &amp; daily bookings, payment receipts, and cancellations.</p>
+            <h1 className="text-2xl font-extrabold text-[var(--color-text)]">{t("pages.bookings.title")}</h1>
+            <p className="text-xs text-[var(--color-text-muted)]">{t("pages.bookings.subtitle")}</p>
           </div>
-          <Link href="/short-term-stays" className="btn-gradient-primary !py-2 text-xs">Explore Short-Term Stays</Link>
+          <Link href="/short-term-stays" className="btn-gradient-primary !py-2 text-xs">{t("pages.bookings.exploreStays")}</Link>
         </div>
 
         {msg && (
@@ -75,11 +77,11 @@ export default function MyBookingsPage() {
         )}
 
         {loading ? (
-          <div className="card-premium p-10 text-center text-sm text-slate-500">Loading bookings...</div>
+          <div className="card-premium p-10 text-center text-sm text-slate-500">{t("common.actions.loading")}</div>
         ) : bookings.length === 0 ? (
           <div className="card-premium p-12 text-center space-y-3">
-            <p className="text-base font-bold">No short-term stay bookings yet.</p>
-            <Link href="/short-term-stays" className="btn-gradient-primary text-xs">Book a Bengaluru Stay</Link>
+            <p className="text-base font-bold">{t("pages.bookings.noBookings")}</p>
+            <Link href="/short-term-stays" className="btn-gradient-primary text-xs">{t("pages.bookings.exploreStays")}</Link>
           </div>
         ) : (
           <div className="space-y-4">

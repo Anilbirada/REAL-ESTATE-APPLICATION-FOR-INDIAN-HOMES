@@ -4,8 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { TrendingUp, MapPin, Info, ArrowRight } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function BengaluruPriceInsightsPage() {
+  const { t } = useLanguage();
   const [data, setData] = useState<any | null>(null);
   const [region, setRegion] = useState("");
   const [loading, setLoading] = useState(true);
@@ -25,17 +27,17 @@ export default function BengaluruPriceInsightsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
-              <TrendingUp className="h-3.5 w-3.5" /> Live Database Asking-Price Insights
+              <TrendingUp className="h-3.5 w-3.5" /> {t("pages.insights.badge")}
             </span>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-[var(--color-text)]">
-              Bengaluru Property Price Insights
+              {t("pages.insights.title")}
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-[var(--color-text-muted)]">
-              Compare average listed asking prices per sq.ft and rental ranges across Bengaluru localities.
+              {t("pages.insights.subtitle")}
             </p>
           </div>
           <select value={region} onChange={(e) => setRegion(e.target.value)} className="input-premium !w-56 text-xs">
-            <option value="">All 5 Bengaluru Zones</option>
+            <option value="">{t("homepage.allZones")}</option>
             <option value="North Bengaluru">North Bengaluru</option>
             <option value="South Bengaluru">South Bengaluru</option>
             <option value="East Bengaluru">East Bengaluru</option>

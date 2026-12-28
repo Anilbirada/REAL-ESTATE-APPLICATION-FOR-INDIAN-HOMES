@@ -5,9 +5,11 @@ import Link from "next/link";
 import { Trash2, GitCompareArrows } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function ComparePage() {
   const { user, toggleCompare } = useAuth();
+  const { t } = useLanguage();
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,25 +40,25 @@ export default function ComparePage() {
       <div className="border-b border-slate-200 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <h1 className="flex items-center gap-2.5 text-3xl font-extrabold text-slate-900">
-            <GitCompareArrows className="h-7 w-7 text-purple-600" /> Compare Properties
+            <GitCompareArrows className="h-7 w-7 text-purple-600" /> {t("pages.compare.title")}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">Side-by-side comparison of price, area, RERA status, and amenities (up to 4 properties)</p>
+          <p className="mt-1 text-sm text-slate-600">{t("pages.compare.subtitle")}</p>
         </div>
       </div>
 
       <div className="mx-auto mt-10 max-w-7xl px-4 sm:px-6 lg:px-8">
         {!user ? (
           <div className="card-premium p-12 text-center">
-            <p className="text-lg font-bold text-slate-900">Sign in to compare saved properties</p>
-            <Link href="/login" className="btn-gradient-primary mt-4">Sign In</Link>
+            <p className="text-lg font-bold text-slate-900">{t("validation.loginRequired")}</p>
+            <Link href="/login" className="btn-gradient-primary mt-4">{t("common.nav.login")}</Link>
           </div>
         ) : loading ? (
           <div className="h-64 animate-pulse rounded-2xl bg-slate-200" />
         ) : items.length === 0 ? (
           <div className="card-premium p-12 text-center">
-            <p className="text-lg font-bold text-slate-900">No properties selected for comparison</p>
-            <p className="mt-1 text-sm text-slate-500">Click the Compare icon on any property card to add it here.</p>
-            <Link href="/properties" className="btn-gradient-primary mt-5">Browse Properties</Link>
+            <p className="text-lg font-bold text-slate-900">{t("pages.compare.emptyTitle")}</p>
+            <p className="mt-1 text-sm text-slate-500">{t("pages.compare.emptySubtitle")}</p>
+            <Link href="/properties" className="btn-gradient-primary mt-5">{t("pages.compare.browseCta")}</Link>
           </div>
         ) : (
           <div className="card-premium overflow-x-auto">

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Smartphone } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface MobileNumberInputProps {
   id?: string;
@@ -22,7 +23,7 @@ export function isValidIndianMobile(raw: string): boolean {
 
 export default function MobileNumberInput({
   id = "mobile-number",
-  label = "Mobile Number",
+  label,
   value,
   onChange,
   countryCode = "+91",
@@ -31,10 +32,12 @@ export default function MobileNumberInput({
   required = true,
   autoFocus = false,
 }: MobileNumberInputProps) {
+  const { t } = useLanguage();
+  const resolvedLabel = label || t("auth.mobileNumber");
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-bold text-slate-800">
-        {label} {required && <span className="text-amber-600">*</span>}
+        {resolvedLabel} {required && <span className="text-amber-600">*</span>}
       </label>
       <div className="mt-2 flex gap-2.5">
         <select
@@ -64,7 +67,7 @@ export default function MobileNumberInput({
           />
         </div>
       </div>
-      <p className="mt-1.5 text-xs text-slate-500">Enter your 10-digit Indian mobile number (starts with 6–9).</p>
+      <p className="mt-1.5 text-xs text-slate-500">{t("auth.mobilePlaceholder")}</p>
     </div>
   );
 }

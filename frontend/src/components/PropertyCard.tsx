@@ -9,6 +9,7 @@ import {
 import { resolveImageUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
+import TranslatedText from "@/components/TranslatedText";
 
 export interface PropertySummary {
   id: number;
@@ -258,7 +259,7 @@ function PropertyCard({
               className="line-clamp-2 text-base font-bold transition-colors group-hover:opacity-85"
               style={{ color: "var(--color-text)" }}
             >
-              {property.title}
+              <TranslatedText text={property.title} />
             </h3>
           </Link>
 

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ShieldCheck, FileText, ArrowLeft } from "lucide-react";
 import { useSiteConfig } from "@/context/SiteConfigContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const SECTIONS = [
   {
@@ -86,6 +87,7 @@ const SECTIONS = [
 
 export default function TermsAndConditionsPage() {
   const { config } = useSiteConfig();
+  const { t } = useLanguage();
 
   return (
     <div className="min-h-screen bg-[var(--color-surface)] text-[var(--color-text)] py-12 sm:py-16">
@@ -101,10 +103,10 @@ export default function TermsAndConditionsPage() {
                 <FileText className="h-3.5 w-3.5" /> Legal &amp; Marketplace Policy
               </span>
               <h1 className="mt-3 text-2xl font-extrabold sm:text-4xl">
-                Terms and Conditions — {config.brand_name}
+                {t("pages.terms.title")} — {config.brand_name}
               </h1>
               <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                Active Version: <strong>{config.terms_version}</strong> • Applicable Jurisdiction: Bengaluru, Karnataka, India
+                {t("pages.terms.subtitle")} ({config.terms_version})
               </p>
             </div>
             <ShieldCheck className="h-10 w-10 shrink-0" style={{ color: "var(--color-accent)" }} />

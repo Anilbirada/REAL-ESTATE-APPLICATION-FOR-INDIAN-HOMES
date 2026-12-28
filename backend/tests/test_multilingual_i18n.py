@@ -60,10 +60,14 @@ def test_user_language_preference_persistence_and_validation(client, db_session)
     assert me.status_code == 200
     assert me.json()["user"]["preferred_language"] == "kn-IN"
 
-    # Switch to hi-IN and verify audit log
-    upd_hi = client.put("/api/v1/user/language-preference", headers=headers, json={"preferred_language": "hi-IN"})
-    assert upd_hi.status_code == 200
-    assert upd_hi.json()["preferred_language"] == "hi-IN"
+    # Switch to te-IN (Telugu), ta-IN (Tamil), and hi-IN and verify persistence + audit log
+    for code in ("te-IN", "ta-IN", "hi-IN"):
+        upd = client.put("/api/v1/user/language-preference", headers=headers, json={"preferred_language": code})
+        assert upd.status_code == 200
+        assert upd.json()["preferred_language"] == code
+
+    meta_codes = [m["code"] for m in upd.json()["supported_languages"]]
+    assert meta_codes == ["en-IN", "kn-IN", "te-IN", "ta-IN"]
 
     audit = db_session.scalar(
         select(AuditLog).where(AuditLog.user_id == user.id, AuditLog.action == "user.language_preference_update")
@@ -85,24 +89,49 @@ def test_dynamic_translation_fallback_and_cache(client, db_session):
     assert body["provider_configured"] is False
     assert body["text"] == orig
 
-    # Verify DB cache hit returns cached translation cleanly
+    # Verify DB cache hit for Telugu, Tamil, and bidirectional Kannada -> English
     import hashlib
-    cache_key = hashlib.sha256(f"hi-IN::{orig}".encode("utf-8")).hexdigest()
-    db_session.add(
-        ContentTranslation(
-            cache_key=cache_key,
-            target_language="hi-IN",
-            provider="google",
-            source_text=orig,
-            translated_text="व्हाइटफील्ड मेट्रो, बेंगलुरु के पास विशाल 3 BHK अपार्टमेंट।",
+    kn_source = "ವೈಟ್‌ಫೀಲ್ಡ್ ಮೆಟ್ರೋ ಬಳಿ ವಿಶಾಲವಾದ 3 BHK ಅಪಾರ್ಟ್‌ಮೆಂಟ್"
+    seed_rows = [
+        ("te-IN", orig, "వైట్‌ఫీల్డ్ మెట్రో దగ్గర విశాలమైన 3 BHK అపార్ట్‌మెంట్."),
+        ("ta-IN", orig, "வைட்ஃபீல்ட் மெட்ரோ அருகில் விசாலமான 3 BHK அபார்ட்மெண்ட்."),
+        ("en-IN", kn_source, "Spacious 3 BHK apartment near Whitefield Metro"),
+    ]
+    for tgt, src, tr in seed_rows:
+        ck = hashlib.sha256(f"{tgt}::{src}".encode("utf-8")).hexdigest()
+        db_session.add(
+            ContentTranslation(
+                cache_key=ck,
+                target_language=tgt,
+                provider="google",
+                source_text=src,
+                translated_text=tr,
+            )
         )
-    )
     db_session.commit()
 
-    cached_res = client.post("/api/v1/translate", json={"text": orig, "target_language": "hi-IN"})
-    assert cached_res.status_code == 200
-    cb = cached_res.json()
-    assert cb["translated"] is True
-    assert cb["cached"] is True
-    assert cb["machine_translated"] is True
-    assert "बेंगलुरु" in cb["text"]
+    # Bidirectional Kannada -> English cache hit (must NOT short-circuit when source is Kannada!)
+    kn_to_en = client.post("/api/v1/translate", json={"text": kn_source, "target_language": "en-IN"})
+    assert kn_to_en.status_code == 200
+    assert kn_to_en.json()["translated"] is True
+    assert kn_to_en.json()["source_language"] == "kn-IN"
+    assert kn_to_en.json()["text"] == "Spacious 3 BHK apartment near Whitefield Metro"
+
+    # Batch translate endpoint (Telugu & Tamil cache hits + deduplication)
+    batch_te = client.post(
+        "/api/v1/translate/batch",
+        json={"texts": [orig, orig], "target_language": "te-IN"},
+    )
+    assert batch_te.status_code == 200
+    items_te = batch_te.json()["items"]
+    assert len(items_te) == 2
+    assert items_te[0]["translated"] is True
+    assert items_te[0]["cached"] is True
+    assert "వైట్‌ఫీల్డ్" in items_te[0]["text"]
+
+    batch_ta = client.post(
+        "/api/v1/translate/batch",
+        json={"texts": [orig], "target_language": "ta-IN"},
+    )
+    assert batch_ta.status_code == 200
+    assert "வைட்ஃபீல்ட்" in batch_ta.json()["items"][0]["text"]

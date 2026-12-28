@@ -13,6 +13,7 @@ import {
   Trees,
   ArrowRight,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const CATEGORIES = [
   {
@@ -66,6 +67,7 @@ const CATEGORIES = [
 ];
 
 export default function CategoryBrowseSection() {
+  const { t } = useLanguage();
   return (
     <section
       className="border-y py-14 transition-colors duration-300"
@@ -81,13 +83,13 @@ export default function CategoryBrowseSection() {
               className="text-xs font-bold uppercase tracking-wider"
               style={{ color: "var(--color-accent)" }}
             >
-              Property Categories
+              {t("homepage.allCategories")}
             </p>
             <h2
               className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl"
               style={{ color: "var(--color-text)" }}
             >
-              Browse Properties by Category
+              {t("pages.homeWidgets.browseCategoriesTitle")}
             </h2>
           </div>
           <Link
@@ -95,7 +97,7 @@ export default function CategoryBrowseSection() {
             className="inline-flex items-center gap-1 text-sm font-bold hover:underline"
             style={{ color: "var(--color-primary)" }}
           >
-            Explore All Properties <ArrowRight className="h-4 w-4" />
+            {t("homepage.browsePropertiesCta")} <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 

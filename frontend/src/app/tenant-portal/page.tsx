@@ -8,9 +8,11 @@ import {
 } from "lucide-react";
 import { apiFetch, API_V1 } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function TenantPortalPage() {
   const { user, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [data, setData] = useState<any | null>(null);
   const [tab, setTab] = useState("properties");
   const [loading, setLoading] = useState(true);
@@ -102,17 +104,17 @@ export default function TenantPortalPage() {
     }
   };
 
-  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading Tenant Portal...</div>;
+  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">{t("common.actions.loading")}</div>;
 
   if (!user) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold uppercase text-emerald-800">0% Brokerage Tenant Portal</span>
-        <h1 className="text-2xl font-extrabold text-slate-900">Indian Homes Tenant Portal</h1>
-        <p className="text-sm text-slate-600">Sign in to apply for verified Bengaluru properties with 0% brokerage, sign rental agreements remotely, submit rent payment references, and track maintenance requests.</p>
+        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold uppercase text-emerald-800">{t("pages.tenantPortal.badge")}</span>
+        <h1 className="text-2xl font-extrabold text-slate-900">{t("pages.tenantPortal.title")}</h1>
+        <p className="text-sm text-slate-600">{t("pages.tenantPortal.subtitle")}</p>
         <div className="flex justify-center gap-3">
-          <Link href="/login?next=/tenant-portal" className="btn-gradient-primary">Sign In</Link>
-          <Link href="/register?next=/tenant-portal" className="btn-outline-light">Register as Tenant</Link>
+          <Link href="/login?next=/tenant-portal" className="btn-gradient-primary">{t("common.nav.login")}</Link>
+          <Link href="/register?next=/tenant-portal" className="btn-outline-light">{t("common.nav.register")}</Link>
         </div>
       </div>
     );
@@ -123,12 +125,12 @@ export default function TenantPortalPage() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-[10px] font-extrabold uppercase text-white">0% Brokerage • Tenant Portal</span>
-            <h1 className="mt-1 text-2xl font-extrabold text-slate-900">Welcome, {user.full_name}</h1>
-            <p className="text-xs text-slate-500">Manage your Bengaluru rental applications, agreements, rent receipts, and support requests securely.</p>
+            <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-[10px] font-extrabold uppercase text-white">{t("pages.tenantPortal.badge")}</span>
+            <h1 className="mt-1 text-2xl font-extrabold text-slate-900">{t("dashboard.welcomeBack")}, {user.full_name}</h1>
+            <p className="text-xs text-slate-500">{t("pages.tenantPortal.subtitle")}</p>
           </div>
           <button type="button" onClick={load} className="btn-outline-light !py-2 text-xs">
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {t("common.actions.refresh")}
           </button>
         </div>
 
@@ -137,21 +139,21 @@ export default function TenantPortalPage() {
 
         <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
           {[
-            { id: "properties", label: "Verified Bengaluru Rentals", icon: Building2 },
-            { id: "applications", label: `My Applications (${(data?.applications || []).length})`, icon: CheckCircle2 },
-            { id: "agreements", label: `My Agreements (${(data?.agreements || []).length})`, icon: FileText },
-            { id: "rent", label: "Rent & Receipts", icon: Wallet },
-            { id: "support", label: "Maintenance & Complaints", icon: HelpCircle },
-          ].map((t) => (
+            { id: "properties", label: t("properties.searchHeading"), icon: Building2 },
+            { id: "applications", label: `${t("pages.tenantPortal.myApplications")} (${(data?.applications || []).length})`, icon: CheckCircle2 },
+            { id: "agreements", label: `${t("pages.tenantPortal.myAgreements")} (${(data?.agreements || []).length})`, icon: FileText },
+            { id: "rent", label: t("pages.tenantPortal.rentPayments"), icon: Wallet },
+            { id: "support", label: t("pages.tenantPortal.maintenanceRequests"), icon: HelpCircle },
+          ].map((tabItem) => (
             <button
-              key={t.id}
+              key={tabItem.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => setTab(tabItem.id)}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
-                tab === t.id ? "bg-blue-600 text-white shadow-sm" : "bg-white border border-slate-200 text-slate-700"
+                tab === tabItem.id ? "bg-blue-600 text-white shadow-sm" : "bg-white border border-slate-200 text-slate-700"
               }`}
             >
-              <t.icon className="h-3.5 w-3.5" /> {t.label}
+              <tabItem.icon className="h-3.5 w-3.5" /> {tabItem.label}
             </button>
           ))}
         </div>

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { apiFetch, API_V1, formatINR } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const KANBAN_COLUMNS = [
   { id: "new", label: "New", color: "border-t-blue-600" },
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
 
 function CrmWorkspaceInner() {
   const { user, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const searchParams = useSearchParams();
   const [section, setSection] = useState(searchParams.get("section") || "overview");
   const [includeDemo, setIncludeDemo] = useState(false);
@@ -181,14 +183,14 @@ function CrmWorkspaceInner() {
     await loadAll();
   };
 
-  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">Loading Enterprise CRM...</div>;
+  if (authLoading) return <div className="p-16 text-center text-sm text-slate-500">{t("common.actions.loading")}</div>;
 
   if (!user || !isAuthorized) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
-        <h1 className="text-2xl font-extrabold text-slate-900">Indian Homes Enterprise CRM</h1>
-        <p className="text-sm text-slate-600">Sign in with an authorized Admin, Sales Manager, or Agent account to manage leads, customers, follow-ups, visits, and sales pipeline.</p>
-        <Link href="/login?next=/crm" className="btn-gradient-primary">Sign In to Continue</Link>
+        <h1 className="text-2xl font-extrabold text-slate-900">{t("pages.crm.title")}</h1>
+        <p className="text-sm text-slate-600">{t("pages.crm.subtitle")}</p>
+        <Link href="/login?next=/crm" className="btn-gradient-primary">{t("common.nav.login")}</Link>
       </div>
     );
   }
@@ -214,8 +216,8 @@ function CrmWorkspaceInner() {
               {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
             <div>
-              <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">Enterprise Real Estate CRM</span>
-              <h1 className="mt-1 text-xl font-extrabold text-slate-900">Indian Homes CRM Workspace</h1>
+              <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white">{t("pages.crm.badge")}</span>
+              <h1 className="mt-1 text-xl font-extrabold text-slate-900">{t("pages.crm.title")}</h1>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -224,10 +226,10 @@ function CrmWorkspaceInner() {
               Demo Mode
             </label>
             <Link href="/executive-dashboard" className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-extrabold text-white inline-flex items-center gap-1">
-              Executive Dashboard <ArrowUpRight className="h-3.5 w-3.5" />
+              {t("pages.executive.title")} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
             <button type="button" onClick={() => loadAll()} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 inline-flex items-center gap-1">
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {t("common.actions.refresh")}
             </button>
           </div>
         </div>

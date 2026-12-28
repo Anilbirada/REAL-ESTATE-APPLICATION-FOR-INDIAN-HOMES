@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Lock, LogIn, Smartphone } from "lucide-react";
 import { useAuth, OtpSendResponse } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { ApiError } from "@/lib/api";
 import AuthShell from "@/components/auth/AuthShell";
 import MobileNumberInput, { isValidIndianMobile } from "@/components/auth/MobileNumberInput";
@@ -17,6 +18,7 @@ function sanitizeNextUrl(raw: string | null): string {
 
 function LoginInner() {
   const { authMode, sendOtp, resendOtp, verifyOtp, loginWithPassword } = useAuth();
+  const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = sanitizeNextUrl(searchParams.get("next"));
@@ -139,14 +141,14 @@ function LoginInner() {
   };
 
   return (
-    <AuthShell badge={authMode === "password" ? "Mobile Login" : "Mobile OTP Login"}>
+    <AuthShell badge={authMode === "password" ? t("auth.passwordLogin") : t("auth.loginTitle")}>
       {!challenge ? (
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            Welcome Back
+            {t("dashboard.welcomeBack")}
           </h1>
           <p className="mt-2 text-base text-slate-600">
-            Login securely using your mobile number.
+            {t("auth.loginSubtitle")}
           </p>
 
           <form onSubmit={handleSendOtp} className="mt-7 space-y-5">
@@ -163,7 +165,7 @@ function LoginInner() {
             {authMode === "password" && (
               <div>
                 <label htmlFor="login-password" className="block text-sm font-bold text-slate-800">
-                  Password <span className="text-amber-600">*</span>
+                  {t("auth.password")} <span className="text-amber-600">*</span>
                 </label>
                 <div className="relative mt-2">
                   <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-blue-700/70" />
@@ -224,23 +226,21 @@ function LoginInner() {
             >
               {authMode === "password" ? <LogIn className="h-5 w-5" /> : <Smartphone className="h-5 w-5" />}
               {busy
-                ? authMode === "password"
-                  ? "Signing In..."
-                  : "Sending OTP..."
+                ? t("common.actions.loading")
                 : authMode === "password"
-                ? "Sign In"
-                : "Send OTP"}
+                ? t("common.nav.login")
+                : t("auth.sendOtp")}
             </button>
           </form>
 
           <div className="mt-7 space-y-2.5 border-t border-slate-100 pt-5 text-center text-sm text-slate-600">
             <p>
-              New to Indian Homes Properties?{" "}
+              {t("auth.dontHaveAccount")}{" "}
               <Link
                 href={`/register${nextUrl !== "/dashboard" ? `?next=${encodeURIComponent(nextUrl)}` : ""}`}
                 className="font-extrabold text-blue-700 underline decoration-amber-500 underline-offset-4 hover:text-blue-900"
               >
-                Register Free
+                {t("common.nav.register")}
               </Link>
             </p>
             <p className="text-xs text-slate-500">
