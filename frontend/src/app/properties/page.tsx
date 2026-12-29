@@ -72,12 +72,14 @@ export function PropertiesExplorer({
   const [localitySearch, setLocalitySearch] = useState("");
   const [loading, setLoading] = useState(true);
   const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const isSyncingFromUrlRef = useRef(false);
 
-  // Sync URL query params (e.g. clicking Buy / Rent / Commercial in Navbar) into filter state
+  // Sync URL query params (e.g. clicking Buy / Sale / Rent / Commercial in Navbar or Browser Back/Forward) into filter state
   const searchParamsKey = searchParams.toString();
   useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
+    isSyncingFromUrlRef.current = true;
+    setFilters({
       q: searchParams.get("q") || "",
       region_slug: initialRegionSlug || searchParams.get("region_slug") || "",
       locality_slug: initialLocalitySlug || searchParams.get("locality_slug") || "",
@@ -99,13 +101,17 @@ export function PropertiesExplorer({
       rera_registered: searchParams.get("rera_registered") === "true",
       verified_only: searchParams.get("verified_only") === "true",
       sort_by: searchParams.get("sort_by") || "newest",
-    }));
+    });
     const rawPage = Number(searchParams.get("page") || "1");
     setPage(Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1);
   }, [searchParamsKey, initialListingType, initialRegionSlug, initialLocalitySlug]);
 
-  // Keep URL synchronized with active filters & page so Browser Back/Forward restores exact search state
+  // Push user-driven sidebar filter/page edits to URL (NEVER fights incoming Navbar/Back/Forward URL changes)
   useEffect(() => {
+    if (isSyncingFromUrlRef.current) {
+      isSyncingFromUrlRef.current = false;
+      return;
+    }
     if (initialListingType || initialRegionSlug || initialLocalitySlug) return;
     const qs = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => {
@@ -117,10 +123,11 @@ export function PropertiesExplorer({
     });
     if (page > 1) qs.set("page", String(page));
     const nextStr = qs.toString();
-    if (nextStr !== searchParamsKey) {
+    const currentStr = typeof window !== "undefined" ? window.location.search.replace(/^\?/, "") : "";
+    if (nextStr !== currentStr) {
       router.replace(nextStr ? `/properties?${nextStr}` : "/properties", { scroll: false });
     }
-  }, [filters, page, initialListingType, initialRegionSlug, initialLocalitySlug, router, searchParamsKey]);
+  }, [filters, page, initialListingType, initialRegionSlug, initialLocalitySlug, router]);
 
   useEffect(() => {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});
@@ -133,6 +140,13 @@ export function PropertiesExplorer({
   }, [filters.region_slug]);
 
   const fetchProperties = useCallback(async () => {
+    // Cancel any previous in-flight category/filter request so stale responses never overwrite newer results
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     const reqId = ++requestIdRef.current;
     setLoading(true);
     try {
@@ -146,13 +160,15 @@ export function PropertiesExplorer({
           qs.set(k, v);
         }
       });
-      const res = await apiFetch(`/properties/bengaluru?${qs.toString()}`);
-      // Prevent stale async responses from overwriting the latest category selection
+      const res = await apiFetch(`/properties/bengaluru?${qs.toString()}`, {
+        signal: controller.signal,
+      });
       if (reqId !== requestIdRef.current) return;
       setData(res);
       if (res.items?.length > 0) setSelectedMapProp(res.items[0]);
       else setSelectedMapProp(null);
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.name === "AbortError") return;
       if (reqId === requestIdRef.current) console.error(e);
     } finally {
       if (reqId === requestIdRef.current) setLoading(false);
@@ -161,6 +177,9 @@ export function PropertiesExplorer({
 
   useEffect(() => {
     fetchProperties();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, [fetchProperties]);
 
   const activeCategoryMode: "all" | "buy" | "rent" | "commercial" | "resale" =
@@ -691,7 +710,14 @@ export function PropertiesExplorer({
               </div>
             ) : (
               <div className={viewMode === "grid" ? "grid gap-6 sm:grid-cols-2 xl:grid-cols-3" : "space-y-5"}>
-                {data.items.map((prop) => <PropertyCard key={prop.id} property={prop} layout={viewMode} />)}
+                {data.items.map((prop, idx) => (
+                  <PropertyCard
+                    key={`${activeCategoryMode}-${prop.id}`}
+                    property={prop}
+                    layout={viewMode}
+                    priority={idx < 3}
+                  />
+                ))}
               </div>
             )}
 

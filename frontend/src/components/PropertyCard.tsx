@@ -137,7 +137,7 @@ function PropertyCard({
         }`}
       >
         {!imgLoaded && (
-          <div className="absolute inset-0 animate-pulse bg-slate-200/80" aria-hidden="true" />
+          <div className="pointer-events-none absolute inset-0 animate-pulse bg-slate-200/80" aria-hidden="true" />
         )}
         <img
           ref={imgRef}
@@ -148,12 +148,12 @@ function PropertyCard({
           decoding="async"
           onLoad={() => setImgLoaded(true)}
           onError={() => {
-            setImgSrc("/placeholder-property.svg");
+            if (imgSrc !== "/placeholder-property.svg") {
+              setImgSrc("/placeholder-property.svg");
+            }
             setImgLoaded(true);
           }}
-          className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-105 ${
-            imgLoaded ? "opacity-100" : "opacity-0"
-          }`}
+          className="relative z-[1] h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
 
         {/* Subtle bottom gradient for crisp price legibility */}

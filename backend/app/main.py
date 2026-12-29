@@ -420,7 +420,7 @@ upload_path = Path(settings.UPLOAD_DIR)
 upload_path.mkdir(parents=True, exist_ok=True)
 
 
-@app.get("/uploads/properties/{filename}", tags=["Media"])
+@app.api_route("/uploads/properties/{filename}", methods=["GET", "HEAD"], tags=["Media"])
 def serve_property_image(filename: str, request: Request):
     import hashlib
     safe_name = Path(filename).name
@@ -463,7 +463,7 @@ def serve_property_image(filename: str, request: Request):
     raise HTTPException(status_code=404, detail="Image not found")
 
 
-@app.get("/uploads/{category}/{filename}", tags=["Media"])
+@app.api_route("/uploads/{category}/{filename}", methods=["GET", "HEAD"], tags=["Media"])
 def serve_stored_media(category: str, filename: str):
     if category not in ("promo", "stays"):
         raise HTTPException(status_code=404, detail="Not found")
