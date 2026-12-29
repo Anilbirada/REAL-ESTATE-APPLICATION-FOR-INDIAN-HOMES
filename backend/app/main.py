@@ -338,6 +338,8 @@ async def global_exception_handler(request: Request, exc: Exception):
 PUBLIC_CACHE_RULES: list[tuple[str, str]] = [
     ("/api/v1/homepage-bundle", "public, s-maxage=60, stale-while-revalidate=300"),
     ("/api/homepage-bundle", "public, s-maxage=60, stale-while-revalidate=300"),
+    ("/api/v1/short-term-stays", "public, s-maxage=30, stale-while-revalidate=120"),
+    ("/api/short-term-stays", "public, s-maxage=30, stale-while-revalidate=120"),
     ("/api/v1/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/site-config", "public, s-maxage=300, stale-while-revalidate=600"),
     ("/api/v1/auth/mode", "public, s-maxage=300, stale-while-revalidate=600"),
@@ -419,8 +421,18 @@ upload_path.mkdir(parents=True, exist_ok=True)
 
 
 @app.get("/uploads/properties/{filename}", tags=["Media"])
-def serve_property_image(filename: str):
+def serve_property_image(filename: str, request: Request):
+    import hashlib
     safe_name = Path(filename).name
+    etag = f'"{hashlib.sha256(safe_name.encode("utf-8")).hexdigest()[:24]}"'
+    cache_headers = {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Vercel-CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "ETag": etag,
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=cache_headers)
     disk_file = upload_path / "properties" / safe_name
     if disk_file.is_file():
         ext = disk_file.suffix.lower()
@@ -435,7 +447,7 @@ def serve_property_image(filename: str):
         return Response(
             content=disk_file.read_bytes(),
             media_type=media,
-            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            headers=cache_headers,
         )
     from app.models.properties import PropertyImage
     with SessionLocal() as db:
@@ -446,7 +458,7 @@ def serve_property_image(filename: str):
             return Response(
                 content=img.image_data,
                 media_type=img.mime_type or "image/jpeg",
-                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+                headers=cache_headers,
             )
     raise HTTPException(status_code=404, detail="Image not found")
 

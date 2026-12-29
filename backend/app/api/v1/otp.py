@@ -512,3 +512,253 @@ async def sms_delivery_webhook(
                 callbacks_processed += 1
     db.commit()
     return {"received": True, "processed": callbacks_processed}
+
+
+# ---------------------------------------------------------------------------
+# Email / Gmail OTP Verification Endpoints (/api/v1/otp/email/send & verify)
+# ---------------------------------------------------------------------------
+import hashlib as _hashlib
+from pydantic import BaseModel as _PydanticBaseModel, Field as _PydanticField
+import re as _re
+import secrets as _secrets
+import uuid as _uuid
+from app.core.security import hash_otp as _hash_otp, verify_otp_hash as _verify_otp_hash
+from app.models.auth_otp import OtpChallenge as _OtpChallenge
+from app.services.email import is_email_provider_configured, send_email_otp
+
+_EMAIL_RE = _re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class EmailOtpSendRequest(_PydanticBaseModel):
+    email: str = _PydanticField(min_length=5, max_length=255)
+    purpose: str = _PydanticField(default="verify_contact_email", pattern="^(verify_contact_email|register_email)$")
+
+
+class EmailOtpVerifyRequest(_PydanticBaseModel):
+    request_id: str = _PydanticField(min_length=8, max_length=64)
+    otp: str = _PydanticField(min_length=4, max_length=8)
+
+
+def _mask_email(email: str) -> str:
+    local, _, domain = email.partition("@")
+    if len(local) <= 2:
+        return f"{local[0]}***@{domain}"
+    return f"{local[:2]}***@{domain}"
+
+
+@router.post("/otp/email/send", dependencies=[Depends(rate_limit(20, 60))])
+def send_email_verification_otp(
+    payload: EmailOtpSendRequest,
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    """Generate and send a cryptographically random 6-digit Email OTP via configured SMTP."""
+    norm_email = normalize_email(payload.email)
+    if not norm_email or not _EMAIL_RE.match(norm_email):
+        return _error_response(400, "INVALID_EMAIL", "Please enter a valid email address.")
+
+    # Duplicate email check against other users
+    dup = db.scalar(
+        select(User).where(
+            (User.normalized_email == norm_email) | (User.email == norm_email),
+            User.deleted_at.is_(None),
+        )
+    )
+    if dup and (not current_user or dup.id != current_user.id):
+        return _error_response(409, "EMAIL_ALREADY_REGISTERED", "This email address is already registered with another account.")
+
+    now = datetime.now(timezone.utc)
+    # 23-char deterministic key fits VARCHAR(25) on PostgreSQL for any email length
+    key_id = f"em:{_hashlib.sha256(norm_email.encode('utf-8')).hexdigest()[:20]}"
+
+    # Enforce 60-second resend cooldown
+    recent = db.scalar(
+        select(_OtpChallenge)
+        .where(
+            _OtpChallenge.normalized_mobile == key_id,
+            _OtpChallenge.purpose == payload.purpose,
+            _OtpChallenge.status.in_(("pending", "verified", "revoked")),
+        )
+        .order_by(_OtpChallenge.last_sent_at.desc())
+        .limit(1)
+    )
+    if recent and recent.last_sent_at:
+        last_dt = recent.last_sent_at if recent.last_sent_at.tzinfo else recent.last_sent_at.replace(tzinfo=timezone.utc)
+        elapsed = (now - last_dt).total_seconds()
+        if elapsed < settings.OTP_RESEND_COOLDOWN:
+            wait_s = max(1, int(settings.OTP_RESEND_COOLDOWN - elapsed))
+            return _error_response(
+                429,
+                "OTP_RESEND_COOLDOWN",
+                f"Please wait {wait_s} seconds before requesting another email OTP.",
+                {"retry_after_seconds": wait_s},
+            )
+
+    # Revoke any previous pending email OTPs for this address
+    pending_old = db.scalars(
+        select(_OtpChallenge).where(
+            _OtpChallenge.normalized_mobile == key_id,
+            _OtpChallenge.purpose == payload.purpose,
+            _OtpChallenge.status == "pending",
+        )
+    ).all()
+    for old_c in pending_old:
+        old_c.status = "revoked"
+
+    request_id = _uuid.uuid4().hex
+    otp_code = str(100000 + _secrets.randbelow(900000))
+    otp_hash = _hash_otp(otp_code, target=key_id, purpose=payload.purpose, request_id=request_id)
+
+    challenge = _OtpChallenge(
+        request_id=request_id,
+        user_id=current_user.id if current_user else None,
+        normalized_mobile=key_id,
+        purpose=payload.purpose,
+        otp_hash=otp_hash,
+        status="pending",
+        attempts_count=0,
+        max_attempts=settings.OTP_MAX_ATTEMPTS,
+        resend_count=0,
+        expires_at=now + timedelta(seconds=settings.OTP_EXPIRY_SECONDS),
+        last_sent_at=now,
+        ip_address=_client_ip(request),
+        user_agent=(request.headers.get("user-agent") or "")[:300] or None,
+        payload_json=json.dumps({"email": norm_email}),
+    )
+    db.add(challenge)
+
+    if not is_email_provider_configured():
+        challenge.status = "failed"
+        db.commit()
+        return _error_response(
+            503,
+            "EMAIL_PROVIDER_NOT_CONFIGURED",
+            "Email OTP delivery is not configured yet (SMTP_HOST/SMTP_USER missing in production environment).",
+        )
+
+    delivered, mode = send_email_otp(norm_email, otp_code, purpose=payload.purpose)
+    if not delivered:
+        challenge.status = "failed"
+        db.commit()
+        return _error_response(
+            502,
+            "EMAIL_DELIVERY_FAILED",
+            f"Unable to deliver OTP email right now ({mode}). Please verify SMTP credentials and try again.",
+        )
+
+    OtpEngine.log_auth_event(
+        db,
+        event_type="email_otp.sent",
+        status="success",
+        user_id=current_user.id if current_user else None,
+        normalized_mobile=key_id,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=request_id,
+        details={"masked_email": _mask_email(norm_email), "purpose": payload.purpose},
+    )
+    db.commit()
+
+    return {
+        "request_id": request_id,
+        "purpose": payload.purpose,
+        "masked_email": _mask_email(norm_email),
+        "expires_in_seconds": settings.OTP_EXPIRY_SECONDS,
+        "resend_available_in_seconds": settings.OTP_RESEND_COOLDOWN,
+        "message": f"A 6-digit verification code has been sent to {_mask_email(norm_email)}.",
+    }
+
+
+@router.post("/otp/email/verify", dependencies=[Depends(rate_limit(30, 60))])
+def verify_email_verification_otp(
+    payload: EmailOtpVerifyRequest,
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+):
+    """Verify a single-use 6-digit Email OTP and mark email_verified=True in database."""
+    challenge = db.scalar(select(_OtpChallenge).where(_OtpChallenge.request_id == payload.request_id.strip()))
+    if not challenge or not (challenge.normalized_mobile or "").startswith("em:"):
+        return _error_response(400, "OTP_INVALID", "Invalid verification request. Please request a new email OTP.")
+
+    if challenge.status == "verified":
+        return _error_response(400, "OTP_ALREADY_USED", "This OTP has already been used. Please request a new code.")
+    if challenge.status != "pending":
+        return _error_response(400, "OTP_INVALID", "This OTP is no longer valid. Please request a new code.")
+
+    now = datetime.now(timezone.utc)
+    exp = challenge.expires_at if challenge.expires_at.tzinfo else challenge.expires_at.replace(tzinfo=timezone.utc)
+    if now > exp:
+        challenge.status = "expired"
+        db.commit()
+        return _error_response(400, "OTP_EXPIRED", "This OTP has expired. Please request a new email verification code.")
+
+    if challenge.attempts_count >= challenge.max_attempts:
+        challenge.status = "locked"
+        db.commit()
+        return _error_response(429, "OTP_MAX_ATTEMPTS", "Maximum verification attempts exceeded. Please request a new OTP.")
+
+    if not _verify_otp_hash(
+        payload.otp.strip(),
+        target=challenge.normalized_mobile,
+        stored_hash=challenge.otp_hash,
+        purpose=challenge.purpose,
+        request_id=challenge.request_id,
+    ):
+        challenge.attempts_count += 1
+        if challenge.attempts_count >= challenge.max_attempts:
+            challenge.status = "locked"
+        db.commit()
+        remaining = max(0, challenge.max_attempts - challenge.attempts_count)
+        return _error_response(
+            400,
+            "OTP_INVALID",
+            f"Incorrect OTP. {remaining} attempt(s) remaining.",
+            {"attempts_remaining": remaining},
+        )
+
+    challenge.status = "verified"
+    challenge.verified_at = now
+    try:
+        norm_email = json.loads(challenge.payload_json or "{}").get("email", "")
+    except Exception:
+        norm_email = ""
+
+    target_user = current_user
+    if not target_user and challenge.user_id:
+        target_user = db.get(User, challenge.user_id)
+
+    if target_user:
+        target_user.email = norm_email
+        target_user.normalized_email = norm_email
+        target_user.email_verified = True
+        log_audit(
+            db,
+            user_id=target_user.id,
+            action="user.email_verified",
+            entity_type="user",
+            entity_id=target_user.id,
+            details=f"Verified email {_mask_email(norm_email)}",
+            ip_address=_client_ip(request),
+        )
+
+    OtpEngine.log_auth_event(
+        db,
+        event_type="email_otp.verified",
+        status="success",
+        user_id=target_user.id if target_user else None,
+        normalized_mobile=challenge.normalized_mobile,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=challenge.request_id,
+    )
+    db.commit()
+
+    return {
+        "verified": True,
+        "email": norm_email,
+        "email_verified": True,
+        "user": serialize_user(target_user) if target_user else None,
+        "message": "Your email address has been verified successfully.",
+    }

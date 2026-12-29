@@ -9,6 +9,23 @@ export const API_V1 = `${API_BASE}/api/v1`;
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const NO_REFRESH_PREFIXES = ["/auth/refresh", "/auth/logout", "/otp/"];
 
+// Lightweight client-side in-memory cache for anonymous public GETs (instant Back/Forward navigation)
+const PUBLIC_GET_CACHE = new Map<string, { expiresAt: number; data: any }>();
+const CACHEABLE_PUBLIC_PREFIXES = [
+  "/homepage-bundle",
+  "/site-config",
+  "/locations/",
+  "/properties/bengaluru",
+  "/properties?",
+  "/short-term-stays",
+  "/property-management/plans",
+  "/auth/mode",
+];
+
+export function clearPublicApiCache() {
+  PUBLIC_GET_CACHE.clear();
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -80,6 +97,7 @@ export async function apiFetch<T = any>(
   }
 
   if (UNSAFE_METHODS.has(method)) {
+    PUBLIC_GET_CACHE.clear();
     const csrf = getCsrfToken();
     if (csrf) {
       headers["X-CSRF-Token"] = csrf;
@@ -87,6 +105,15 @@ export async function apiFetch<T = any>(
   }
 
   const isPublicRead = method === "GET" && !_auth && !rest.cache;
+  const canUseMemCache =
+    isPublicRead && CACHEABLE_PUBLIC_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix));
+  if (canUseMemCache) {
+    const cached = PUBLIC_GET_CACHE.get(path);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+  }
+
   const res = await fetch(`${API_V1}${path}`, {
     ...rest,
     method,
@@ -128,7 +155,11 @@ export async function apiFetch<T = any>(
   }
 
   if (res.status === 204) return undefined as T;
-  return res.json();
+  const parsedBody = await res.json();
+  if (canUseMemCache) {
+    PUBLIC_GET_CACHE.set(path, { expiresAt: Date.now() + 45_000, data: parsedBody });
+  }
+  return parsedBody;
 }
 
 export function formatINR(amount: number): string {

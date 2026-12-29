@@ -18,6 +18,13 @@ export default function ProfileSecurityTab() {
   const [profileMsg, setProfileMsg] = useState("");
   const [profileErr, setProfileErr] = useState("");
 
+  // Email OTP verification state
+  const [emailOtpReqId, setEmailOtpReqId] = useState("");
+  const [emailOtpCode, setEmailOtpCode] = useState("");
+  const [emailOtpBusy, setEmailOtpBusy] = useState(false);
+  const [emailOtpMsg, setEmailOtpMsg] = useState("");
+  const [emailOtpErr, setEmailOtpErr] = useState("");
+
   // Mobile change OTP state
   const [editingMobile, setEditingMobile] = useState(false);
   const [newMobile, setNewMobile] = useState("");
@@ -52,6 +59,54 @@ export default function ProfileSecurityTab() {
       setProfileErr(err?.message || "Failed to update profile.");
     } finally {
       setProfileBusy(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    setEmailOtpErr("");
+    setEmailOtpMsg("");
+    if (!email.trim() || !email.includes("@")) {
+      setEmailOtpErr("Please enter a valid email address first.");
+      return;
+    }
+    setEmailOtpBusy(true);
+    try {
+      const res = await apiFetch("/otp/email/send", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ email: email.trim(), purpose: "verify_contact_email" }),
+      });
+      setEmailOtpReqId(res.request_id);
+      setEmailOtpMsg(res.message || "Verification OTP sent to your email.");
+    } catch (err: any) {
+      setEmailOtpErr(err?.message || "Unable to send email OTP.");
+    } finally {
+      setEmailOtpBusy(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    if (!emailOtpReqId || emailOtpCode.trim().length !== 6) {
+      setEmailOtpErr("Enter the 6-digit OTP sent to your email.");
+      return;
+    }
+    setEmailOtpErr("");
+    setEmailOtpMsg("");
+    setEmailOtpBusy(true);
+    try {
+      const res = await apiFetch("/otp/email/verify", {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ request_id: emailOtpReqId, otp: emailOtpCode.trim() }),
+      });
+      setEmailOtpMsg(res.message || "Email verified successfully!");
+      setEmailOtpReqId("");
+      setEmailOtpCode("");
+      await refreshUserData();
+    } catch (err: any) {
+      setEmailOtpErr(err?.message || "Invalid or expired email OTP.");
+    } finally {
+      setEmailOtpBusy(false);
     }
   };
 
@@ -189,11 +244,50 @@ export default function ProfileSecurityTab() {
             <p role="alert" className="sm:col-span-2 text-xs font-semibold text-rose-600">{profileErr}</p>
           )}
 
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
             <button type="submit" disabled={profileBusy} className="btn-gradient-primary !py-2.5 text-xs">
               {profileBusy ? "Saving..." : "Save Profile"}
             </button>
+            {user.email_verified ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Email Verified
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={emailOtpBusy}
+                onClick={handleSendEmailOtp}
+                data-testid="send-email-otp-btn"
+                className="btn-outline-light !py-2 text-xs font-bold"
+              >
+                {emailOtpBusy ? "Sending Email OTP..." : "Verify Email with OTP"}
+              </button>
+            )}
           </div>
+
+          {emailOtpReqId && (
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/70 p-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={emailOtpCode}
+                onChange={(e) => setEmailOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="Enter 6-digit Email OTP"
+                className="input-premium !w-48 !py-2 text-xs font-bold tracking-widest"
+              />
+              <button
+                type="button"
+                disabled={emailOtpBusy}
+                onClick={handleVerifyEmailOtp}
+                className="btn-gradient-primary !py-2 text-xs"
+              >
+                Verify Email OTP
+              </button>
+            </div>
+          )}
+          {emailOtpMsg && <p className="sm:col-span-2 text-xs font-semibold text-emerald-700">{emailOtpMsg}</p>}
+          {emailOtpErr && <p role="alert" className="sm:col-span-2 text-xs font-semibold text-rose-600">{emailOtpErr}</p>}
         </form>
       </div>
 

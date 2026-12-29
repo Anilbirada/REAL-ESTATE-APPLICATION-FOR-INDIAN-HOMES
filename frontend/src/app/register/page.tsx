@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, User, UserPlus } from "lucide-react";
@@ -34,6 +34,45 @@ function RegisterInner() {
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState(searchParams.get("role") || "buyer");
   const [termsAccepted, setTermsAccepted] = useState(false);
+
+  // Preserve ONLY non-sensitive registration fields across accidental Back/Forward or refresh (never password/OTP)
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem("ih_register_draft");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.expiresAt && Date.now() < parsed.expiresAt) {
+        if (parsed.fullName && !fullName) setFullName(String(parsed.fullName));
+        if (parsed.mobile && !mobile) setMobile(String(parsed.mobile).replace(/\D/g, "").slice(0, 10));
+        if (parsed.email && !email) setEmail(String(parsed.email));
+        if (parsed.role) setRole(String(parsed.role));
+      } else {
+        window.sessionStorage.removeItem("ih_register_draft");
+      }
+    } catch {
+      // ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (fullName || mobile || email) {
+        window.sessionStorage.setItem(
+          "ih_register_draft",
+          JSON.stringify({
+            fullName,
+            mobile,
+            email,
+            role,
+            expiresAt: Date.now() + 30 * 60 * 1000,
+          })
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }, [fullName, mobile, email, role]);
 
   const [challenge, setChallenge] = useState<OtpSendResponse | null>(null);
   const [otp, setOtp] = useState("");
@@ -88,6 +127,9 @@ function RegisterInner() {
           terms_accepted: true,
           terms_version: config.terms_version || "2026.1",
         });
+        try {
+          window.sessionStorage.removeItem("ih_register_draft");
+        } catch {}
         router.push(nextUrl || "/dashboard");
         return;
       }

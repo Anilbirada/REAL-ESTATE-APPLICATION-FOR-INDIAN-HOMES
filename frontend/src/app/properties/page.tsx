@@ -55,7 +55,10 @@ export function PropertiesExplorer({
     sort_by: searchParams.get("sort_by") || "newest",
   });
 
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => {
+    const raw = Number(searchParams.get("page") || "1");
+    return Number.isFinite(raw) && raw > 0 ? raw : 1;
+  });
   const [viewMode, setViewMode] = useState<"grid" | "list" | "map">("grid");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedMapProp, setSelectedMapProp] = useState<PropertySummary | null>(null);
@@ -97,8 +100,27 @@ export function PropertiesExplorer({
       verified_only: searchParams.get("verified_only") === "true",
       sort_by: searchParams.get("sort_by") || "newest",
     }));
-    setPage(1);
+    const rawPage = Number(searchParams.get("page") || "1");
+    setPage(Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1);
   }, [searchParamsKey, initialListingType, initialRegionSlug, initialLocalitySlug]);
+
+  // Keep URL synchronized with active filters & page so Browser Back/Forward restores exact search state
+  useEffect(() => {
+    if (initialListingType || initialRegionSlug || initialLocalitySlug) return;
+    const qs = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (typeof v === "boolean") {
+        if (v) qs.set(k, "true");
+      } else if (v && !(k === "sort_by" && v === "newest")) {
+        qs.set(k, v);
+      }
+    });
+    if (page > 1) qs.set("page", String(page));
+    const nextStr = qs.toString();
+    if (nextStr !== searchParamsKey) {
+      router.replace(nextStr ? `/properties?${nextStr}` : "/properties", { scroll: false });
+    }
+  }, [filters, page, initialListingType, initialRegionSlug, initialLocalitySlug, router, searchParamsKey]);
 
   useEffect(() => {
     fetchBengaluruRegions(false).then(setRegions).catch(() => {});

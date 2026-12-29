@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -73,14 +73,20 @@ function PropertyCard({
   const { user, wishlistIds, toggleWishlist } = useAuth();
   const { t } = useLanguage();
   const router = useRouter();
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgSrc, setImgSrc] = useState(() => optimizeCardImageUrl(property.primary_image));
   const [imgLoaded, setImgLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
 
   useEffect(() => {
-    setImgSrc(optimizeCardImageUrl(property.primary_image));
-    setImgLoaded(false);
+    const nextSrc = optimizeCardImageUrl(property.primary_image);
+    setImgSrc(nextSrc);
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else {
+      setImgLoaded(false);
+    }
   }, [property.primary_image]);
 
   const isWishlisted = wishlistIds.includes(property.id);
@@ -134,6 +140,7 @@ function PropertyCard({
           <div className="absolute inset-0 animate-pulse bg-slate-200/80" aria-hidden="true" />
         )}
         <img
+          ref={imgRef}
           src={imgSrc}
           alt={property.title}
           loading={priority ? "eager" : "lazy"}

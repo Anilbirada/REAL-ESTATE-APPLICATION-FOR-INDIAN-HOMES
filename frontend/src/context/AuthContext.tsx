@@ -1,8 +1,19 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { apiFetch, getCsrfToken } from "@/lib/api";
+import { apiFetch, clearPublicApiCache, getCsrfToken } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
+
+const AUTH_SYNC_STORAGE_KEY = "ih_auth_sync_event";
+
+function broadcastAuthSync(type: "login" | "logout") {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(AUTH_SYNC_STORAGE_KEY, `${type}:${Date.now()}`);
+  } catch {
+    // ignore storage access errors
+  }
+}
 
 export interface AuthUser {
   id: number;
@@ -161,6 +172,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // default to otp
       });
     refreshUserData();
+
+    // Multi-tab authentication synchronization (zero secrets stored)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === AUTH_SYNC_STORAGE_KEY && e.newValue) {
+        clearPublicApiCache();
+        if (e.newValue.startsWith("logout:")) {
+          setUser(null);
+          setWishlistIds([]);
+          setCompareIds([]);
+          setUnreadNotifications(0);
+        } else {
+          refreshUserData();
+        }
+      }
+    };
+    // Prevent stale protected UI if browser restores a page from bfcache after logout
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        refreshUserData();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onPageShow);
+    };
   }, [refreshUserData]);
 
   const sendOtp = async (payload: OtpSendPayload): Promise<OtpSendResponse> => {
@@ -195,7 +233,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }),
     });
     if (data.user) {
+      clearPublicApiCache();
       setUser(data.user);
+      broadcastAuthSync("login");
       await loadAccountExtras();
     }
     return data;
@@ -211,7 +251,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }),
     });
     if (data.user) {
+      clearPublicApiCache();
       setUser(data.user);
+      broadcastAuthSync("login");
       await loadAccountExtras();
     }
     return data.user;
@@ -243,7 +285,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }),
     });
     if (data.user) {
+      clearPublicApiCache();
       setUser(data.user);
+      broadcastAuthSync("login");
       await loadAccountExtras();
     }
     return data.user;
@@ -255,10 +299,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     } finally {
+      clearPublicApiCache();
       setUser(null);
       setWishlistIds([]);
       setCompareIds([]);
       setUnreadNotifications(0);
+      broadcastAuthSync("logout");
     }
   };
 
@@ -268,10 +314,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     } finally {
+      clearPublicApiCache();
       setUser(null);
       setWishlistIds([]);
       setCompareIds([]);
       setUnreadNotifications(0);
+      broadcastAuthSync("logout");
     }
   };
 
