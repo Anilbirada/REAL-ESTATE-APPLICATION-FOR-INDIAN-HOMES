@@ -208,8 +208,8 @@ export default function Navbar() {
               <img
                 src="/logo.png"
                 alt={config.brand_name || "INDIAN HOMES PROPERTIES"}
-                width={260}
-                height={103}
+                width={240}
+                height={101}
                 fetchPriority="high"
                 decoding="async"
                 className="h-12 sm:h-14 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"

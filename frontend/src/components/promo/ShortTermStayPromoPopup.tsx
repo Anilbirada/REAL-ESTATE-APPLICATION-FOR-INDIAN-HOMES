@@ -138,9 +138,7 @@ export default function ShortTermStayPromoPopup() {
       setLiveStays(items);
       const c: PromoCampaign | null = promoRes?.campaign || null;
       setCampaign(c);
-      if (items.length > 0 || c) {
-        setReady(true);
-      }
+      setReady(true);
     });
 
     return () => {
@@ -233,7 +231,7 @@ export default function ShortTermStayPromoPopup() {
   ).map(optimizePopupImg);
 
   const images = stayImages.length > 0 ? stayImages : campaignImages;
-  const mainImage = images[activeImgIdx] || images[0] || "/placeholder-property.svg";
+  const mainImage = images[activeImgIdx] || images[0] || "/hero/slide-4-luxury-villa.webp";
 
   const minHourly = liveStays.reduce((min, s) => {
     const r = Number(s.hourly_rate_inr || 0);
