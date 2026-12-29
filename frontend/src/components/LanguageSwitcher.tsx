@@ -33,7 +33,7 @@ export default function LanguageSwitcher({
 
   if (variant === "panel") {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label={t("common.selectLanguage")}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5" role="radiogroup" aria-label={t("common.selectLanguage")}>
         {LANGUAGE_OPTIONS.map((opt) => {
           const active = opt.locale === locale;
           return (

@@ -2,7 +2,7 @@ import re
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.db.session import get_db
 from app.core.deps import require_roles, ADMIN_ROLES
@@ -104,6 +104,12 @@ def list_cities(
 
 @router.get("/locations/bengaluru/regions")
 def list_bengaluru_regions(include_localities: bool = False, db: Session = Depends(get_db)):
+    if not include_localities:
+        return cached_call("public:blr_regions:summary", 120.0, lambda: _query_bengaluru_regions(False, db))
+    return _query_bengaluru_regions(True, db)
+
+
+def _query_bengaluru_regions(include_localities: bool, db: Session):
     blr = _get_bengaluru_city(db)
     regions = db.scalars(
         select(Region).where(Region.city_id == blr.id, Region.is_active.is_(True)).order_by(Region.sort_order, Region.name)
@@ -159,6 +165,7 @@ def list_bengaluru_regions(include_localities: bool = False, db: Session = Depen
         if include_localities:
             locs = db.scalars(
                 select(Location)
+                .options(selectinload(Location.city), selectinload(Location.region))
                 .where(Location.region_id == r.id, Location.is_active.is_(True))
                 .order_by(Location.locality)
             ).all()
@@ -210,7 +217,9 @@ def _query_bengaluru_localities(
         term = f"%{q.strip()}%"
         stmt = stmt.where((Location.locality.ilike(term)) | (Location.pincode.ilike(term)))
 
-    locs = db.scalars(stmt.order_by(Location.locality)).all()
+    locs = db.scalars(
+        stmt.options(selectinload(Location.city), selectinload(Location.region)).order_by(Location.locality)
+    ).all()
     counts = dict(
         db.execute(
             select(Property.location_id, func.count(Property.id))

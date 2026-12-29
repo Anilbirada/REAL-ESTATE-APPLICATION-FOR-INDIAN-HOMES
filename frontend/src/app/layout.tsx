@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var k='indian_homes_theme';var v=localStorage.getItem(k);var ok=['luxury-blue-gold','minimal-white','dark-luxury','fresh-green'];document.documentElement.setAttribute('data-theme',ok.indexOf(v)!==-1?v:'luxury-blue-gold');var l=localStorage.getItem('indian_homes_lang');var map={'en':'en-IN','en-in':'en-IN','kn':'kn-IN','kn-in':'kn-IN','te':'te-IN','te-in':'te-IN','ta':'ta-IN','ta-in':'ta-IN'};document.documentElement.lang=(l&&map[l.toLowerCase()])||'en-IN';}catch(e){document.documentElement.setAttribute('data-theme','luxury-blue-gold');document.documentElement.lang='en-IN';}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var k='indian_homes_theme';var v=localStorage.getItem(k);var ok=['luxury-blue-gold','minimal-white','dark-luxury','fresh-green'];document.documentElement.setAttribute('data-theme',ok.indexOf(v)!==-1?v:'luxury-blue-gold');var l=localStorage.getItem('indian_homes_lang');var map={'en':'en-IN','en-in':'en-IN','kn':'kn-IN','kn-in':'kn-IN','hi':'hi-IN','hi-in':'hi-IN','ta':'ta-IN','ta-in':'ta-IN','te':'te-IN','te-in':'te-IN'};document.documentElement.lang=(l&&map[l.toLowerCase()])||'en-IN';}catch(e){document.documentElement.setAttribute('data-theme','luxury-blue-gold');document.documentElement.lang='en-IN';}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -39,13 +39,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Sans+Kannada:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>
       <body
         className="min-h-screen bg-[var(--color-background)] text-[var(--color-text)] flex flex-col"
-        style={{ fontFamily: "'Plus Jakarta Sans', 'Noto Sans Kannada', 'Noto Sans Telugu', 'Noto Sans Tamil', Inter, system-ui, -apple-system, sans-serif" }}
+        style={{ fontFamily: "'Plus Jakarta Sans', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', Inter, system-ui, -apple-system, sans-serif" }}
       >
         <ThemeProvider>
           <LanguageProvider>

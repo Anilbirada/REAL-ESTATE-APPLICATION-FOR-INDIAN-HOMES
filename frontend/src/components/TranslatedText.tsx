@@ -21,6 +21,7 @@ function detectScriptLocale(text: string): SupportedLocale {
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code >= 0x0c80 && code <= 0x0cff) return "kn-IN";
+    if (code >= 0x0900 && code <= 0x097f) return "hi-IN";
     if (code >= 0x0c00 && code <= 0x0c7f) return "te-IN";
     if (code >= 0x0b80 && code <= 0x0bff) return "ta-IN";
   }

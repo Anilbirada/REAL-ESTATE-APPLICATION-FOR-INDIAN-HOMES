@@ -25,12 +25,13 @@ from app.services.audit import log_audit
 
 router = APIRouter(tags=["Internationalization"])
 
-SUPPORTED_LANGUAGES = ("en-IN", "kn-IN", "te-IN", "ta-IN", "hi-IN")
+SUPPORTED_LANGUAGES = ("en-IN", "kn-IN", "hi-IN", "ta-IN", "te-IN")
 SUPPORTED_LANGUAGE_META = [
     {"code": "en-IN", "short": "en", "name": "English", "native_name": "English"},
     {"code": "kn-IN", "short": "kn", "name": "Kannada", "native_name": "ಕನ್ನಡ"},
-    {"code": "te-IN", "short": "te", "name": "Telugu", "native_name": "తెలుగు"},
+    {"code": "hi-IN", "short": "hi", "name": "Hindi", "native_name": "हिन्दी"},
     {"code": "ta-IN", "short": "ta", "name": "Tamil", "native_name": "தமிழ்"},
+    {"code": "te-IN", "short": "te", "name": "Telugu", "native_name": "తెలుగు"},
 ]
 SHORT_TO_CANONICAL = {
     "en": "en-IN",

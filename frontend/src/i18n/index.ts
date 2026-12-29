@@ -18,6 +18,16 @@ import knRental from "./locales/kn-IN/rental.json";
 import knValidation from "./locales/kn-IN/validation.json";
 import knPages from "./locales/kn-IN/pages.json";
 
+import hiCommon from "./locales/hi-IN/common.json";
+import hiHomepage from "./locales/hi-IN/homepage.json";
+import hiAuth from "./locales/hi-IN/authentication.json";
+import hiProperties from "./locales/hi-IN/properties.json";
+import hiDashboard from "./locales/hi-IN/dashboard.json";
+import hiAdmin from "./locales/hi-IN/admin.json";
+import hiRental from "./locales/hi-IN/rental.json";
+import hiValidation from "./locales/hi-IN/validation.json";
+import hiPages from "./locales/hi-IN/pages.json";
+
 import teCommon from "./locales/te-IN/common.json";
 import teHomepage from "./locales/te-IN/homepage.json";
 import teAuth from "./locales/te-IN/authentication.json";
@@ -38,8 +48,8 @@ import taRental from "./locales/ta-IN/rental.json";
 import taValidation from "./locales/ta-IN/validation.json";
 import taPages from "./locales/ta-IN/pages.json";
 
-export type SupportedLocale = "en-IN" | "kn-IN" | "te-IN" | "ta-IN";
-export type ShortLang = "en" | "kn" | "te" | "ta";
+export type SupportedLocale = "en-IN" | "kn-IN" | "hi-IN" | "ta-IN" | "te-IN";
+export type ShortLang = "en" | "kn" | "hi" | "ta" | "te";
 
 export interface LanguageOption {
   locale: SupportedLocale;
@@ -52,8 +62,9 @@ export interface LanguageOption {
 export const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   { locale: "en-IN", short: "en", flag: "🇬🇧", nativeLabel: "English", englishName: "English" },
   { locale: "kn-IN", short: "kn", flag: "🇮🇳", nativeLabel: "ಕನ್ನಡ", englishName: "Kannada" },
-  { locale: "te-IN", short: "te", flag: "🇮🇳", nativeLabel: "తెలుగు", englishName: "Telugu" },
+  { locale: "hi-IN", short: "hi", flag: "🇮🇳", nativeLabel: "हिन्दी", englishName: "Hindi" },
   { locale: "ta-IN", short: "ta", flag: "🇮🇳", nativeLabel: "தமிழ்", englishName: "Tamil" },
+  { locale: "te-IN", short: "te", flag: "🇮🇳", nativeLabel: "తెలుగు", englishName: "Telugu" },
 ] as const;
 
 export const MESSAGES: Record<SupportedLocale, Record<string, any>> = {
@@ -79,16 +90,16 @@ export const MESSAGES: Record<SupportedLocale, Record<string, any>> = {
     validation: knValidation,
     pages: knPages,
   },
-  "te-IN": {
-    common: teCommon,
-    homepage: teHomepage,
-    auth: teAuth,
-    properties: teProperties,
-    dashboard: teDashboard,
-    admin: teAdmin,
-    rental: teRental,
-    validation: teValidation,
-    pages: tePages,
+  "hi-IN": {
+    common: hiCommon,
+    homepage: hiHomepage,
+    auth: hiAuth,
+    properties: hiProperties,
+    dashboard: hiDashboard,
+    admin: hiAdmin,
+    rental: hiRental,
+    validation: hiValidation,
+    pages: hiPages,
   },
   "ta-IN": {
     common: taCommon,
@@ -100,6 +111,17 @@ export const MESSAGES: Record<SupportedLocale, Record<string, any>> = {
     rental: taRental,
     validation: taValidation,
     pages: taPages,
+  },
+  "te-IN": {
+    common: teCommon,
+    homepage: teHomepage,
+    auth: teAuth,
+    properties: teProperties,
+    dashboard: teDashboard,
+    admin: teAdmin,
+    rental: teRental,
+    validation: teValidation,
+    pages: tePages,
   },
 };
 
@@ -130,15 +152,17 @@ const LEGACY_KEY_MAP: Record<string, string> = {
 export function normalizeLocale(raw?: string | null): SupportedLocale {
   const val = (raw || "").trim().toLowerCase();
   if (val === "kn" || val === "kn-in") return "kn-IN";
-  if (val === "te" || val === "te-in") return "te-IN";
+  if (val === "hi" || val === "hi-in") return "hi-IN";
   if (val === "ta" || val === "ta-in") return "ta-IN";
+  if (val === "te" || val === "te-in") return "te-IN";
   return "en-IN";
 }
 
 export function localeToShort(locale: SupportedLocale): ShortLang {
   if (locale === "kn-IN") return "kn";
-  if (locale === "te-IN") return "te";
+  if (locale === "hi-IN") return "hi";
   if (locale === "ta-IN") return "ta";
+  if (locale === "te-IN") return "te";
   return "en";
 }
 

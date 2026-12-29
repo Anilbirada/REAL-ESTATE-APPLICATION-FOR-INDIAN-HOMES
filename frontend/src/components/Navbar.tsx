@@ -196,18 +196,25 @@ export default function Navbar() {
 
       {/* TIER 2: Main Primary Navigation Bar (Zero Clipping) */}
       <div className="mx-auto flex w-full max-w-[1680px] items-center justify-between gap-3 px-3 py-2.5 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-2 group shrink-0" aria-label="Indian Homes Properties Home">
+        {/* Brand Logo — Prominent, Crisp, Proportions Preserved */}
+        <Link href="/" className="flex items-center gap-2.5 group shrink-0 pr-1 sm:pr-2" aria-label="Indian Homes Properties Home">
           <span
             className={`inline-flex items-center rounded-xl transition-all duration-200 ${
-              isDarkNav ? "bg-white/95 px-2.5 py-1 shadow-sm" : ""
+              isDarkNav ? "bg-white/95 px-3 py-1.5 shadow-sm" : ""
             }`}
           >
-            <img
-              src="/logo.png"
-              alt={config.brand_name || "INDIAN HOMES PROPERTIES"}
-              className="h-9 sm:h-11 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
-            />
+            <picture>
+              <source srcSet="/logo-header.webp" type="image/webp" />
+              <img
+                src="/logo.png"
+                alt={config.brand_name || "INDIAN HOMES PROPERTIES"}
+                width={260}
+                height={103}
+                fetchPriority="high"
+                decoding="async"
+                className="h-12 sm:h-14 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+              />
+            </picture>
           </span>
         </Link>
 
@@ -374,7 +381,10 @@ export default function Navbar() {
         </div>
 
         {/* Mobile / Tablet Compact Controls */}
-        <div className="flex shrink-0 items-center gap-2 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
+          <div className="md:hidden">
+            <LanguageSwitcher variant="dropdown" />
+          </div>
           <Link
             href="/post-property"
             className="btn-gradient-emerald !px-2.5 !py-2 text-[11px] font-extrabold whitespace-nowrap"

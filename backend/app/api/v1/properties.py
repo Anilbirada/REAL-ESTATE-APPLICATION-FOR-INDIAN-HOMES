@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Request, status
 from sqlalchemy import select, func, or_, and_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, defer
 
 from app.db.session import get_db
 from app.core.config import settings
@@ -181,6 +181,14 @@ def _build_public_contact(prop: Property) -> dict:
         "is_verified": bool(owner_user and owner_user.is_verified),
         "contact_available": bool(tel_clean),
     }
+
+
+def property_eager_options():
+    """Eager-load relationships used by serialize_property() to eliminate N+1 queries while keeping binary BLOBs deferred."""
+    return (
+        selectinload(Property.images).defer(PropertyImage.image_data),
+        selectinload(Property.property_amenities).selectinload(PropertyAmenity.amenity),
+    )
 
 
 def serialize_property(prop: Property, include_details: bool = False, include_private_owner: bool = False) -> dict:
@@ -524,7 +532,7 @@ def _query_properties(
         stmt = stmt.order_by(Property.created_at.desc())
 
     offset = (page - 1) * page_size
-    items = db.scalars(stmt.offset(offset).limit(page_size)).all()
+    items = db.scalars(stmt.options(*property_eager_options()).offset(offset).limit(page_size)).all()
 
     return {
         "items": [serialize_property(p) for p in items],

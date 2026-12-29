@@ -1,6 +1,6 @@
 """
 Aggregated Homepage Bundle API — collapses 6 separate homepage HTTP calls into ONE
-fast, in-memory & Edge-CDN cached response.
+fast, N+1-free, in-memory & Edge-CDN cached response.
 """
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.properties import Property
 from app.api.v1.locations import list_bengaluru_regions, list_bengaluru_localities
-from app.api.v1.properties import serialize_property
+from app.api.v1.properties import serialize_property, property_eager_options
 from app.services.ttl_cache import cached_call
 
 router = APIRouter(tags=["Homepage Bundle"])
@@ -19,43 +19,23 @@ def _build_homepage_bundle(db: Session) -> dict:
     regions = list_bengaluru_regions(include_localities=False, db=db)
     localities = list_bengaluru_localities(db=db)
 
-    base_filter = [
-        Property.deleted_at.is_(None),
-        Property.status.in_(["published", "verified", "reserved"]),
-        Property.city_name.ilike("bengaluru"),
-    ]
-
-    featured = db.scalars(
+    # Single eager-loaded query eliminates 4 separate queries + ~90 N+1 lazy loads
+    recent_props = db.scalars(
         select(Property)
-        .where(*base_filter, Property.is_featured.is_(True))
+        .options(*property_eager_options())
+        .where(
+            Property.deleted_at.is_(None),
+            Property.status.in_(["published", "verified", "reserved"]),
+            Property.city_name.ilike("bengaluru"),
+        )
         .order_by(Property.created_at.desc())
-        .limit(6)
-    ).all()
-    if not featured:
-        featured = db.scalars(
-            select(Property).where(*base_filter).order_by(Property.created_at.desc()).limit(6)
-        ).all()
-
-    company_managed = db.scalars(
-        select(Property)
-        .where(*base_filter, Property.is_company_managed.is_(True))
-        .order_by(Property.created_at.desc())
-        .limit(3)
+        .limit(48)
     ).all()
 
-    resale = db.scalars(
-        select(Property)
-        .where(*base_filter, Property.is_resale.is_(True))
-        .order_by(Property.created_at.desc())
-        .limit(3)
-    ).all()
-
-    zero_brokerage = db.scalars(
-        select(Property)
-        .where(*base_filter, Property.is_zero_brokerage.is_(True))
-        .order_by(Property.created_at.desc())
-        .limit(3)
-    ).all()
+    featured = [p for p in recent_props if p.is_featured][:6] or recent_props[:6]
+    company_managed = [p for p in recent_props if p.is_company_managed][:3]
+    resale = [p for p in recent_props if p.is_resale][:3]
+    zero_brokerage = [p for p in recent_props if p.is_zero_brokerage][:3]
 
     return {
         "regions": regions,

@@ -67,7 +67,7 @@ def test_user_language_preference_persistence_and_validation(client, db_session)
         assert upd.json()["preferred_language"] == code
 
     meta_codes = [m["code"] for m in upd.json()["supported_languages"]]
-    assert meta_codes == ["en-IN", "kn-IN", "te-IN", "ta-IN"]
+    assert meta_codes == ["en-IN", "kn-IN", "hi-IN", "ta-IN", "te-IN"]
 
     audit = db_session.scalar(
         select(AuditLog).where(AuditLog.user_id == user.id, AuditLog.action == "user.language_preference_update")
