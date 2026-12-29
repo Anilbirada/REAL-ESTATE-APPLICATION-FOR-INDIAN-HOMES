@@ -7,8 +7,10 @@ import { useLanguage } from "@/context/LanguageContext";
 
 export default function LanguageSwitcher({
   variant = "dropdown",
+  surface = "dark",
 }: {
   variant?: "dropdown" | "panel";
+  surface?: "dark" | "light";
 }) {
   const { locale, setLocale, t } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -73,9 +75,13 @@ export default function LanguageSwitcher({
         aria-expanded={open}
         aria-label={`${t("common.language")}: ${activeOpt.nativeLabel}`}
         data-testid="language-switcher-btn"
-        className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-300"
+        className={
+          surface === "light"
+            ? "inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-slate-100 px-2 py-1.5 text-[11px] font-bold text-slate-900 transition hover:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            : "inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-amber-300"
+        }
       >
-        <Globe2 className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+        <Globe2 className={`h-3.5 w-3.5 shrink-0 ${surface === "light" ? "text-blue-700" : "text-amber-300"}`} />
         <span className="hidden sm:inline">{t("common.language")}:</span>
         <span className="font-extrabold">{activeOpt.nativeLabel}</span>
         <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />

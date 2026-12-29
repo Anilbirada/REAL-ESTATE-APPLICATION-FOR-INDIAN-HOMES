@@ -148,7 +148,7 @@ function LoginInner() {
             {t("dashboard.welcomeBack")}
           </h1>
           <p className="mt-2 text-base text-slate-600">
-            {t("auth.loginSubtitle")}
+            {authMode === "password" ? t("auth.passwordLogin") : t("auth.loginSubtitle")}
           </p>
 
           <form onSubmit={handleSendOtp} className="mt-7 space-y-5">

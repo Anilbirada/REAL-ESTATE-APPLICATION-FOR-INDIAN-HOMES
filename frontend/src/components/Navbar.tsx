@@ -212,7 +212,7 @@ export default function Navbar() {
                 height={101}
                 fetchPriority="high"
                 decoding="async"
-                className="h-12 sm:h-14 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
+                className="h-10 sm:h-14 w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02]"
               />
             </picture>
           </span>
@@ -381,13 +381,13 @@ export default function Navbar() {
         </div>
 
         {/* Mobile / Tablet Compact Controls */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
           <div className="md:hidden">
-            <LanguageSwitcher variant="dropdown" />
+            <LanguageSwitcher variant="dropdown" surface={isDarkNav ? "dark" : "light"} />
           </div>
           <Link
             href="/post-property"
-            className="btn-gradient-emerald !px-2.5 !py-2 text-[11px] font-extrabold whitespace-nowrap"
+            className="btn-gradient-emerald !px-2 !py-1.5 text-[11px] font-extrabold whitespace-nowrap"
           >
             <PlusCircle className="h-3.5 w-3.5 shrink-0" />
             {t("common.nav.postFree")}
@@ -395,7 +395,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border"
             style={{
               borderColor: "var(--color-nav-border)",
               backgroundColor: "var(--color-nav-chip-bg)",
