@@ -201,14 +201,20 @@ def _bootstrap_vercel_db() -> None:
                 loc_cnt = conn.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
                 sa_ready = True
                 if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
-                    from app.core.security import normalize_phone
+                    from app.core.security import normalize_phone, verify_password
                     norm_sa = normalize_phone(settings.BOOTSTRAP_SUPERADMIN_MOBILE, "+91")
                     if norm_sa:
-                        sa_exists = conn.execute(
-                            text("SELECT 1 FROM users WHERE normalized_mobile = :m OR phone = :m LIMIT 1"),
+                        sa_row = conn.execute(
+                            text(
+                                "SELECT u.password_hash, r.name FROM users u "
+                                "LEFT JOIN roles r ON u.role_id = r.id "
+                                "WHERE u.normalized_mobile = :m OR u.phone = :m LIMIT 1"
+                            ),
                             {"m": norm_sa},
-                        ).scalar()
-                        sa_ready = bool(sa_exists)
+                        ).first()
+                        boot_pw = settings.BOOTSTRAP_SUPERADMIN_PASSWORD.strip()
+                        pw_matches = (not boot_pw) or bool(sa_row and sa_row[0] and verify_password(boot_pw, sa_row[0]))
+                        sa_ready = bool(sa_row and sa_row[1] == "super_admin" and pw_matches)
                 if loc_cnt >= 100 and sa_ready:
                     return
         except Exception:
@@ -291,11 +297,13 @@ def _bootstrap_vercel_db() -> None:
                             db.flush()
                             db.add(UserProfile(user_id=sa_user.id))
                         else:
+                            from app.core.security import verify_password
                             existing_sa.role_id = sa_role.id
                             existing_sa.is_active = True
                             existing_sa.is_verified = True
                             existing_sa.mobile_verified = True
-                            if pw_hash and not existing_sa.password_hash:
+                            boot_pw = settings.BOOTSTRAP_SUPERADMIN_PASSWORD.strip()
+                            if pw_hash and (not existing_sa.password_hash or not verify_password(boot_pw, existing_sa.password_hash)):
                                 existing_sa.password_hash = pw_hash
             db.commit()
     except Exception as exc:
