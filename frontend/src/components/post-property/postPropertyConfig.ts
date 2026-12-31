@@ -109,7 +109,18 @@ export const NEW_PROJECT_PROPERTY_TYPES = [
   { label: "Commercial Offices / Shops", backendCategory: "commercial" },
 ] as const;
 
-export const BHK_OPTIONS = ["1", "2", "3", "4", "4+"] as const;
+export const ROOM_CONFIGURATION_OPTIONS = [
+  "0 RK",
+  "1 RK",
+  "1 BHK",
+  "2 BHK",
+  "3 BHK",
+  "4 BHK",
+  "5 BHK",
+  "6+ BHK",
+] as const;
+
+export const BHK_OPTIONS = ["0 RK", "1 RK", "1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK", "6+ BHK"] as const;
 export const BATHROOM_OPTIONS = ["1", "2", "3", "4", "4+"] as const;
 export const CAR_PARKING_OPTIONS = ["0", "1", "2", "3", "3+"] as const;
 

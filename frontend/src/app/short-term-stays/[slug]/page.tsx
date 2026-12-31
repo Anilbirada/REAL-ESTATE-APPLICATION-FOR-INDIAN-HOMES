@@ -41,7 +41,7 @@ export default function ShortTermStayDetailPage() {
   const [bookingMode, setBookingMode] = useState<"hourly" | "daily">("hourly");
   const [roomId, setRoomId] = useState<number | null>(null);
   const [checkIn, setCheckIn] = useState(() => defaultDateTimeLocal(2));
-  const [checkOut, setCheckOut] = useState(() => defaultDateTimeLocal(6));
+  const [checkOut, setCheckOut] = useState(() => defaultDateTimeLocal(4));
   const [guests, setGuests] = useState(2);
   const [roomsAllocation, setRoomsAllocation] = useState<number[]>([2]);
   const [paymentMethod, setPaymentMethod] = useState<"pay_at_property" | "online">("pay_at_property");
@@ -77,17 +77,26 @@ export default function ShortTermStayDetailPage() {
       .finally(() => setLoading(false));
   }, [slug]);
 
-  // Adjust default window when toggling hourly vs daily
+  // Adjust default window when toggling hourly vs daily (minimum 2 hours for hourly)
   const handleModeChange = (mode: "hourly" | "daily") => {
     setBookingMode(mode);
     setCheckIn(defaultDateTimeLocal(2));
-    setCheckOut(defaultDateTimeLocal(mode === "hourly" ? 6 : 26));
+    setCheckOut(defaultDateTimeLocal(mode === "hourly" ? 4 : 26));
   };
 
-  // Live server-side pricing & availability check
+  // Live server-side pricing & availability check with frontend 2-hour minimum guard
   useEffect(() => {
     if (!stay || !checkIn || !checkOut) return;
     setPriceErr("");
+    if (bookingMode === "hourly") {
+      const diffHours = (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 3600000;
+      const minHrs = Math.max(2, Number(stay.min_hours || 2));
+      if (!Number.isFinite(diffHours) || diffHours < minHrs) {
+        setPricing(null);
+        setPriceErr(`Minimum hourly booking duration is ${minHrs} hours. Please select at least ${minHrs} hours.`);
+        return;
+      }
+    }
     const timer = setTimeout(() => {
       apiFetch(`/short-term-stays/${stay.id}/calculate-price`, {
         method: "POST",

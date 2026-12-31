@@ -632,6 +632,298 @@ def login_with_password(
     }
 
 
+# --- Production Password Reset via Verified Email or Mobile OTP ---
+import hashlib as _pr_hashlib
+import json as _pr_json
+import re as _pr_re
+import secrets as _pr_secrets
+import uuid as _pr_uuid
+from datetime import datetime as _pr_dt, timedelta as _pr_td, timezone as _pr_tz
+from pydantic import BaseModel as _PrBaseModel, Field as _PrField
+from app.core.security import hash_otp as _pr_hash_otp, verify_otp_hash as _pr_verify_otp_hash, normalize_email as _pr_norm_email
+from app.models.auth_otp import OtpChallenge as _PrOtpChallenge
+from app.services.email import is_email_provider_configured as _pr_email_configured, send_email_otp as _pr_send_email_otp
+from app.sms.sms_service import SmsService as _PrSmsService
+
+_PR_EMAIL_RE = _pr_re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class PasswordResetSendOtpRequest(_PrBaseModel):
+    identifier: str = _PrField(min_length=5, max_length=255)
+
+
+class PasswordResetConfirmOtpRequest(_PrBaseModel):
+    request_id: str = _PrField(min_length=8, max_length=64)
+    otp: str = _PrField(min_length=6, max_length=6)
+    new_password: str = _PrField(min_length=8, max_length=128)
+    confirm_password: str = _PrField(min_length=8, max_length=128)
+
+
+@router.post("/password-reset/send-otp", dependencies=[Depends(rate_limit(15, 60))])
+def password_reset_send_otp(
+    payload: PasswordResetSendOtpRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Send a real 6-digit password reset OTP via Email (SMTP) or Mobile (SMS). Never enumerates unregistered accounts."""
+    raw = payload.identifier.strip()
+    is_email = "@" in raw
+
+    if is_email:
+        norm_email = _pr_norm_email(raw)
+        if not norm_email or not _PR_EMAIL_RE.match(norm_email):
+            raise HTTPException(status_code=400, detail="Please enter a valid email address or 10-digit Indian mobile number.")
+        if not _pr_email_configured():
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "Email password recovery is not configured yet (SMTP_HOST/SMTP_USER missing in production environment).",
+                    "code": "EMAIL_PROVIDER_NOT_CONFIGURED",
+                },
+            )
+        channel = "email"
+        key_id = f"pr:{_pr_hashlib.sha256(norm_email.encode('utf-8')).hexdigest()[:20]}"
+        user = db.scalar(
+            select(User).where(
+                (User.normalized_email == norm_email) | (User.email == norm_email),
+                User.deleted_at.is_(None),
+            )
+        )
+    else:
+        if not is_valid_indian_mobile(raw, "+91"):
+            raise HTTPException(status_code=400, detail="Please enter a valid email address or 10-digit Indian mobile number.")
+        norm_mobile = normalize_phone(raw, "+91")
+        if not (settings.SMS_PROVIDER or "").strip():
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "Mobile SMS password recovery is not configured yet (SMS_PROVIDER credentials missing in production environment).",
+                    "code": "SMS_PROVIDER_NOT_CONFIGURED",
+                },
+            )
+        channel = "mobile"
+        key_id = norm_mobile
+        variants = phone_lookup_variants(norm_mobile)
+        user = db.scalar(
+            select(User).where(
+                (User.normalized_mobile == norm_mobile) | User.phone.in_(variants),
+                User.deleted_at.is_(None),
+            )
+        )
+
+    now = _pr_dt.now(_pr_tz.utc)
+    generic_req_id = _pr_uuid.uuid4().hex
+    generic_msg = f"If an account matches your {channel}, a 6-digit verification OTP has been sent."
+
+    # Anti-enumeration: never reveal whether the email/mobile is registered
+    if not user or user.is_suspended or not user.is_active:
+        return {
+            "request_id": generic_req_id,
+            "channel": channel,
+            "expires_in_seconds": settings.OTP_EXPIRY_SECONDS,
+            "resend_available_in_seconds": settings.OTP_RESEND_COOLDOWN,
+            "message": generic_msg,
+        }
+
+    # Enforce 60-second resend cooldown
+    recent = db.scalar(
+        select(_PrOtpChallenge)
+        .where(
+            _PrOtpChallenge.normalized_mobile == key_id,
+            _PrOtpChallenge.purpose == "password_reset",
+            _PrOtpChallenge.status.in_(("pending", "verified", "revoked")),
+        )
+        .order_by(_PrOtpChallenge.last_sent_at.desc())
+        .limit(1)
+    )
+    if recent and recent.last_sent_at:
+        last_dt = recent.last_sent_at if recent.last_sent_at.tzinfo else recent.last_sent_at.replace(tzinfo=_pr_tz.utc)
+        elapsed = (now - last_dt).total_seconds()
+        if elapsed < settings.OTP_RESEND_COOLDOWN:
+            wait_s = max(1, int(settings.OTP_RESEND_COOLDOWN - elapsed))
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": f"Please wait {wait_s} seconds before requesting another OTP.",
+                    "code": "OTP_RESEND_COOLDOWN",
+                    "retry_after_seconds": wait_s,
+                },
+            )
+
+    # Revoke any older pending reset OTPs
+    for old_c in db.scalars(
+        select(_PrOtpChallenge).where(
+            _PrOtpChallenge.normalized_mobile == key_id,
+            _PrOtpChallenge.purpose == "password_reset",
+            _PrOtpChallenge.status == "pending",
+        )
+    ).all():
+        old_c.status = "revoked"
+
+    request_id = _pr_uuid.uuid4().hex
+    otp_code = str(100000 + _pr_secrets.randbelow(900000))
+    otp_hash = _pr_hash_otp(otp_code, target=key_id, purpose="password_reset", request_id=request_id)
+
+    challenge = _PrOtpChallenge(
+        request_id=request_id,
+        user_id=user.id,
+        normalized_mobile=key_id,
+        purpose="password_reset",
+        otp_hash=otp_hash,
+        status="pending",
+        attempts_count=0,
+        max_attempts=settings.OTP_MAX_ATTEMPTS,
+        resend_count=0,
+        expires_at=now + _pr_td(seconds=settings.OTP_EXPIRY_SECONDS),
+        last_sent_at=now,
+        ip_address=_client_ip(request),
+        user_agent=(request.headers.get("user-agent") or "")[:300] or None,
+        payload_json=_pr_json.dumps({"channel": channel}),
+    )
+    db.add(challenge)
+
+    if channel == "email":
+        delivered, mode = _pr_send_email_otp(user.email or raw, otp_code, purpose="password_reset")
+        if not delivered:
+            challenge.status = "failed"
+            db.commit()
+            return JSONResponse(
+                status_code=502,
+                content={"detail": f"Unable to send reset email right now ({mode}).", "code": "EMAIL_DELIVERY_FAILED"},
+            )
+    else:
+        sms_res = _PrSmsService().send_otp_sms(
+            db,
+            normalized_mobile=key_id,
+            otp_code=otp_code,
+            purpose="password_reset",
+            request_id=request_id,
+        )
+        if not sms_res.delivered:
+            challenge.status = "failed"
+            db.commit()
+            return JSONResponse(
+                status_code=502,
+                content={"detail": "Unable to send reset SMS right now. Please try again shortly.", "code": "SMS_DELIVERY_FAILED"},
+            )
+
+    OtpEngine.log_auth_event(
+        db,
+        event_type="password_reset.otp_sent",
+        status="success",
+        user_id=user.id,
+        normalized_mobile=key_id,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=request_id,
+        details={"channel": channel},
+    )
+    db.commit()
+
+    return {
+        "request_id": request_id,
+        "channel": channel,
+        "expires_in_seconds": settings.OTP_EXPIRY_SECONDS,
+        "resend_available_in_seconds": settings.OTP_RESEND_COOLDOWN,
+        "message": generic_msg,
+    }
+
+
+@router.post("/password-reset/confirm-otp", dependencies=[Depends(rate_limit(20, 60))])
+def password_reset_confirm_otp(
+    payload: PasswordResetConfirmOtpRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Verify password reset OTP, hash & update password, and revoke all existing sessions."""
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=400, detail="New Password and Confirm New Password do not match.")
+    pw_ok, pw_err = validate_password_strength(payload.new_password)
+    if not pw_ok:
+        raise HTTPException(status_code=400, detail=pw_err)
+
+    challenge = db.scalar(
+        select(_PrOtpChallenge).where(
+            _PrOtpChallenge.request_id == payload.request_id.strip(),
+            _PrOtpChallenge.purpose == "password_reset",
+        )
+    )
+    if not challenge:
+        return JSONResponse(status_code=400, content={"detail": "Invalid or expired password reset request.", "code": "OTP_INVALID"})
+    if challenge.status == "verified":
+        return JSONResponse(status_code=400, content={"detail": "This OTP has already been used.", "code": "OTP_ALREADY_USED"})
+    if challenge.status != "pending":
+        return JSONResponse(status_code=400, content={"detail": "This OTP is no longer valid. Please request a new one.", "code": "OTP_INVALID"})
+
+    now = _pr_dt.now(_pr_tz.utc)
+    exp = challenge.expires_at if challenge.expires_at.tzinfo else challenge.expires_at.replace(tzinfo=_pr_tz.utc)
+    if now > exp:
+        challenge.status = "expired"
+        db.commit()
+        return JSONResponse(status_code=400, content={"detail": "This OTP has expired. Please request a new one.", "code": "OTP_EXPIRED"})
+
+    if challenge.attempts_count >= challenge.max_attempts:
+        challenge.status = "locked"
+        db.commit()
+        return JSONResponse(status_code=429, content={"detail": "Maximum verification attempts exceeded. Please request a new OTP.", "code": "OTP_MAX_ATTEMPTS"})
+
+    if not _pr_verify_otp_hash(
+        payload.otp.strip(),
+        target=challenge.normalized_mobile,
+        stored_hash=challenge.otp_hash,
+        purpose="password_reset",
+        request_id=challenge.request_id,
+    ):
+        challenge.attempts_count += 1
+        if challenge.attempts_count >= challenge.max_attempts:
+            challenge.status = "locked"
+        db.commit()
+        remaining = max(0, challenge.max_attempts - challenge.attempts_count)
+        return JSONResponse(
+            status_code=400,
+            content={"detail": f"Incorrect OTP. {remaining} attempt(s) remaining.", "code": "OTP_INVALID", "attempts_remaining": remaining},
+        )
+
+    user = db.get(User, challenge.user_id) if challenge.user_id else None
+    if not user or user.deleted_at is not None:
+        return JSONResponse(status_code=400, content={"detail": "Account not found.", "code": "ACCOUNT_NOT_FOUND"})
+
+    challenge.status = "verified"
+    challenge.verified_at = now
+    user.password_hash = hash_password(payload.new_password)
+
+    # Invalidate all existing sessions & refresh tokens for security
+    from app.otp.sessions import revoke_all_user_sessions
+    revoked_count = revoke_all_user_sessions(db, user_id=user.id)
+
+    log_audit(
+        db,
+        user_id=user.id,
+        action="user.password_reset",
+        entity_type="user",
+        entity_id=user.id,
+        details=f"Password reset via OTP (revoked_sessions={revoked_count})",
+        ip_address=_client_ip(request),
+    )
+    OtpEngine.log_auth_event(
+        db,
+        event_type="password_reset.completed",
+        status="success",
+        user_id=user.id,
+        normalized_mobile=challenge.normalized_mobile,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        request_id=challenge.request_id,
+        details={"revoked_sessions": revoked_count},
+    )
+    db.commit()
+
+    return {
+        "reset": True,
+        "message": "Your password has been reset successfully. Please log in using your new password.",
+    }
+
+
 # --- Retired Password Authentication Endpoints (410 Gone) ---
 @router.api_route("/login/verify-otp", methods=["POST"])
 @router.api_route("/login/resend-otp", methods=["POST"])

@@ -128,7 +128,7 @@ class OwnerStayCreateRequest(BaseModel):
     pincode: str = Field(default="", max_length=12)
     hourly_rate_inr: float = Field(gt=0)
     daily_rate_inr: float = Field(gt=0)
-    min_hours: int = Field(default=3, ge=1, le=24)
+    min_hours: int = Field(default=2, ge=2, le=24)
     cleaning_fee_inr: float = Field(default=300, ge=0)
     max_guests: int = Field(default=2, ge=1, le=20)
     bedrooms: int = Field(default=1, ge=0, le=15)
@@ -235,11 +235,11 @@ def _serialize_stay(stay: ShortTermStay, include_details: bool = False) -> dict:
         "longitude": stay.longitude,
         "hourly_rate_inr": float(stay.hourly_rate_inr),
         "daily_rate_inr": float(stay.daily_rate_inr),
-        "min_hours": stay.min_hours,
+        "min_hours": max(2, int(stay.min_hours or 2)),
         "cleaning_fee_inr": float(stay.cleaning_fee_inr),
         "security_deposit_inr": float(stay.security_deposit_inr or 0),
         "tax_rate_pct": stay.tax_rate_pct,
-        "supported_durations": _parse_json_list(stay.supported_durations_json) or ["3 Hours", "6 Hours", "8 Hours", "12 Hours", "Full Day", "Overnight"],
+        "supported_durations": _parse_json_list(stay.supported_durations_json) or ["2 Hours", "3 Hours", "6 Hours", "8 Hours", "12 Hours", "Full Day", "Overnight"],
         "cancellation_policy": stay.cancellation_policy or "Free cancellation up to 6 hours before check-in.",
         "bathroom_info": stay.bathroom_info or f"{stay.bathrooms} Attached Modern Bathroom(s)",
         "max_guests": stay.max_guests,
@@ -404,10 +404,11 @@ def _compute_pricing(
 
     if booking_mode == "hourly":
         hours = math.ceil(delta_seconds / 3600.0)
-        if hours < stay.min_hours:
+        effective_min_hours = max(2, int(stay.min_hours or 2))
+        if delta_seconds < effective_min_hours * 3600 or hours < effective_min_hours:
             raise HTTPException(
                 status_code=400,
-                detail=f"Minimum hourly booking duration for this stay is {stay.min_hours} hours.",
+                detail=f"Minimum hourly booking duration is {effective_min_hours} hours. Please select at least {effective_min_hours} hours.",
             )
         if hours > 24:
             raise HTTPException(

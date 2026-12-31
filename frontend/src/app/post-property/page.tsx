@@ -99,7 +99,7 @@ const INITIAL_FORM = {
   listing_type: "buy" as "buy" | "rent" | "pg",
 
   // Common residential/commercial fields
-  bhk: "2",
+  bhk: "2 BHK",
   bathrooms: "2",
   furnishing_status: "semi_furnished",
   project_status: "ready_to_move",
@@ -481,8 +481,16 @@ export default function PostPropertyPage() {
         maintenance_monthly_inr: form.maintenance_monthly ? Number(form.maintenance_monthly) : null,
         bedrooms:
           selectedCategory === "sale_houses_apartments" || selectedCategory === "rent_houses_apartments"
-            ? parsePlusInt(form.bhk)
+            ? form.bhk === "0 RK"
+              ? 0
+              : form.bhk === "1 RK"
+              ? 1
+              : parsePlusInt(form.bhk)
             : 0,
+        room_configuration:
+          selectedCategory === "sale_houses_apartments" || selectedCategory === "rent_houses_apartments"
+            ? form.bhk || "2 BHK"
+            : null,
         bathrooms:
           selectedCategory === "sale_houses_apartments" || selectedCategory === "rent_houses_apartments"
             ? parsePlusInt(form.bathrooms)
@@ -673,7 +681,25 @@ export default function PostPropertyPage() {
                       });
                     }}
                   />
-                  <PillGroup label="BHK" options={BHK_OPTIONS} value={form.bhk} onChange={(v) => setForm({ ...form, bhk: v })} />
+                  <div>
+                    <label className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Select Room Configuration *
+                    </label>
+                    <select
+                      aria-label="Select Room Configuration"
+                      data-testid="room-configuration-select"
+                      value={form.bhk}
+                      onChange={(e) => setForm({ ...form, bhk: e.target.value })}
+                      className="input-premium mb-2 bg-white font-semibold"
+                    >
+                      {BHK_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                    <PillGroup label="Room Configuration" options={BHK_OPTIONS} value={form.bhk} onChange={(v) => setForm({ ...form, bhk: v })} />
+                  </div>
                   <PillGroup label="Bathrooms" options={BATHROOM_OPTIONS} value={form.bathrooms} onChange={(v) => setForm({ ...form, bathrooms: v })} />
                   <PillGroup label="Furnishing" options={FURNISHING_OPTIONS} value={form.furnishing_status} onChange={(v) => setForm({ ...form, furnishing_status: v })} />
                   <PillGroup
@@ -760,7 +786,25 @@ export default function PostPropertyPage() {
                       });
                     }}
                   />
-                  <PillGroup label="BHK" options={BHK_OPTIONS} value={form.bhk} onChange={(v) => setForm({ ...form, bhk: v })} />
+                  <div>
+                    <label className="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Select Room Configuration *
+                    </label>
+                    <select
+                      aria-label="Select Room Configuration"
+                      data-testid="room-configuration-select"
+                      value={form.bhk}
+                      onChange={(e) => setForm({ ...form, bhk: e.target.value })}
+                      className="input-premium mb-2 bg-white font-semibold"
+                    >
+                      {BHK_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                    <PillGroup label="Room Configuration" options={BHK_OPTIONS} value={form.bhk} onChange={(v) => setForm({ ...form, bhk: v })} />
+                  </div>
                   <PillGroup label="Bathrooms" options={BATHROOM_OPTIONS} value={form.bathrooms} onChange={(v) => setForm({ ...form, bathrooms: v })} />
                   <PillGroup label="Furnishing" options={FURNISHING_OPTIONS} value={form.furnishing_status} onChange={(v) => setForm({ ...form, furnishing_status: v })} />
                   {!isAgent && (

@@ -284,6 +284,7 @@ class PropertyCreate(BaseModel):
     maintenance_monthly_inr: Optional[float] = Field(default=None, ge=0)
     security_deposit_inr: Optional[float] = Field(default=None, ge=0)
     bedrooms: int = Field(default=0, ge=0, le=20)
+    room_configuration: Optional[str] = Field(default=None, max_length=20)
     bathrooms: int = Field(default=0, ge=0, le=20)
     balconies: int = Field(default=0, ge=0, le=10)
     built_up_area_sqft: float = Field(default=1200, ge=0)
@@ -332,6 +333,7 @@ class PropertyUpdate(BaseModel):
     price_inr: Optional[float] = Field(default=None, gt=0)
     status: Optional[str] = None
     bedrooms: Optional[int] = Field(default=None, ge=0, le=20)
+    room_configuration: Optional[str] = Field(default=None, max_length=20)
     bathrooms: Optional[int] = Field(default=None, ge=0, le=20)
     balconies: Optional[int] = Field(default=None, ge=0, le=20)
     built_up_area_sqft: Optional[float] = Field(default=None, gt=0)

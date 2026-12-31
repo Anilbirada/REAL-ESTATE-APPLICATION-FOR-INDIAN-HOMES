@@ -260,6 +260,7 @@ def serialize_property(prop: Property, include_details: bool = False, include_pr
         "price_display": prop.price_display or format_inr(float(prop.price_inr), prop.listing_type),
         "price_per_sqft": float(prop.price_per_sqft) if prop.price_per_sqft else None,
         "bedrooms": prop.bedrooms,
+        "room_configuration": prop.room_configuration or (f"{prop.bedrooms} BHK" if prop.bedrooms > 0 else None),
         "bathrooms": prop.bathrooms,
         "balconies": prop.balconies,
         "built_up_area_sqft": prop.built_up_area_sqft,
@@ -368,6 +369,7 @@ def _query_properties(
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
     bedrooms: Optional[int] = None,
+    room_configuration: Optional[str] = None,
     bathrooms: Optional[int] = None,
     min_area: Optional[float] = None,
     max_area: Optional[float] = None,
@@ -465,6 +467,27 @@ def _query_properties(
         stmt = stmt.where(Property.price_inr <= max_price)
     if bedrooms is not None:
         stmt = stmt.where(Property.bedrooms >= bedrooms)
+    if room_configuration:
+        rc = room_configuration.strip().upper()
+        if rc == "1 BRK":
+            rc = "1 RK"
+        if rc in ("0 RK", "1 RK"):
+            stmt = stmt.where(Property.room_configuration == rc)
+        elif rc == "6+ BHK":
+            stmt = stmt.where(or_(Property.room_configuration == "6+ BHK", Property.bedrooms >= 6))
+        elif rc.endswith(" BHK"):
+            try:
+                num = int(rc.split()[0])
+                stmt = stmt.where(
+                    or_(
+                        Property.room_configuration == rc,
+                        and_(Property.room_configuration.is_(None), Property.bedrooms == num),
+                    )
+                )
+            except ValueError:
+                stmt = stmt.where(Property.room_configuration == rc)
+        else:
+            stmt = stmt.where(Property.room_configuration == rc)
     if bathrooms is not None:
         stmt = stmt.where(Property.bathrooms >= bathrooms)
     if min_area is not None:
@@ -560,6 +583,7 @@ def search_properties(
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
     bedrooms: Optional[int] = None,
+    room_configuration: Optional[str] = None,
     bathrooms: Optional[int] = None,
     min_area: Optional[float] = None,
     max_area: Optional[float] = None,
@@ -609,6 +633,7 @@ def search_properties(
         min_price=min_price,
         max_price=max_price,
         bedrooms=bedrooms,
+        room_configuration=room_configuration,
         bathrooms=bathrooms,
         min_area=min_area,
         max_area=max_area,
@@ -1086,6 +1111,11 @@ def create_property(
         maintenance_monthly_inr=payload.maintenance_monthly_inr,
         security_deposit_inr=payload.security_deposit_inr,
         bedrooms=payload.bedrooms,
+        room_configuration=(
+            None
+            if not payload.room_configuration or payload.room_configuration.strip().lower() == "not applicable"
+            else ("1 RK" if payload.room_configuration.strip().upper() == "1 BRK" else payload.room_configuration.strip().upper())
+        ),
         bathrooms=payload.bathrooms,
         balconies=payload.balconies,
         built_up_area_sqft=final_area,

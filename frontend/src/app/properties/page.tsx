@@ -42,6 +42,7 @@ export function PropertiesExplorer({
     min_price: searchParams.get("min_price") || "",
     max_price: searchParams.get("max_price") || "",
     bedrooms: searchParams.get("bedrooms") || "",
+    room_configuration: searchParams.get("room_configuration") || "",
     bathrooms: searchParams.get("bathrooms") || "",
     min_area: searchParams.get("min_area") || "",
     furnishing_status: searchParams.get("furnishing_status") || "",
@@ -90,6 +91,7 @@ export function PropertiesExplorer({
       min_price: searchParams.get("min_price") || "",
       max_price: searchParams.get("max_price") || "",
       bedrooms: searchParams.get("bedrooms") || "",
+      room_configuration: searchParams.get("room_configuration") || "",
       bathrooms: searchParams.get("bathrooms") || "",
       min_area: searchParams.get("min_area") || "",
       furnishing_status: searchParams.get("furnishing_status") || "",
@@ -221,7 +223,7 @@ export function PropertiesExplorer({
     setLocalitySearch("");
     setFilters({
       q: "", region_slug: "", locality_slug: "", localities: "", listing_type: "",
-      property_group: "", category: "", min_price: "", max_price: "", bedrooms: "",
+      property_group: "", category: "", min_price: "", max_price: "", bedrooms: "", room_configuration: "",
       bathrooms: "", min_area: "", furnishing_status: "", has_parking: false,
       possession_status: "", building_age: "", company_managed: false, is_resale: false,
       rera_registered: false, verified_only: false, sort_by: "newest",
@@ -560,17 +562,23 @@ export function PropertiesExplorer({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-xs font-semibold text-slate-600">Min BHK</label>
+                  <label className="text-xs font-semibold text-slate-600">Room Config / BHK</label>
                   <select
-                    value={filters.bedrooms}
-                    onChange={(e) => { setFilters({ ...filters, bedrooms: e.target.value }); setPage(1); }}
+                    aria-label="Room Configuration Filter"
+                    data-testid="filter-room-config"
+                    value={filters.room_configuration}
+                    onChange={(e) => { setFilters({ ...filters, room_configuration: e.target.value, bedrooms: "" }); setPage(1); }}
                     className="input-premium mt-1"
                   >
                     <option value="">Any</option>
-                    <option value="1">1+ BHK</option>
-                    <option value="2">2+ BHK</option>
-                    <option value="3">3+ BHK</option>
-                    <option value="4">4+ BHK</option>
+                    <option value="0 RK">0 RK</option>
+                    <option value="1 RK">1 RK</option>
+                    <option value="1 BHK">1 BHK</option>
+                    <option value="2 BHK">2 BHK</option>
+                    <option value="3 BHK">3 BHK</option>
+                    <option value="4 BHK">4 BHK</option>
+                    <option value="5 BHK">5 BHK</option>
+                    <option value="6+ BHK">6+ BHK</option>
                   </select>
                 </div>
                 <div>

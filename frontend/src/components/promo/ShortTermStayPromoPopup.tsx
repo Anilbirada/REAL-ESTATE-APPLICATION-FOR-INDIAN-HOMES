@@ -1,25 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { X, CheckCircle2, Sparkles, ArrowRight, MapPin, Clock } from "lucide-react";
+import { X, Sparkles, ArrowRight, Clock, Building2 } from "lucide-react";
 import { apiFetch, resolveImageUrl } from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
-
-interface PromoCampaign {
-  id: number;
-  campaign_code: string;
-  name: string;
-  label: string;
-  headline: string;
-  description: string;
-  highlights: string[];
-  cta_text: string;
-  cta_url: string;
-  primary_image_url?: string | null;
-  gallery_images?: string[];
-  is_representative_imagery?: boolean;
-}
 
 interface LiveStayPreview {
   id: number;
@@ -30,34 +15,27 @@ interface LiveStayPreview {
   primary_image?: string | null;
 }
 
-const DISMISS_KEY = "ih_sts_homepage_popup_seen_at";
-const SUPPRESS_24H_MS = 24 * 60 * 60 * 1000;
+const EXCLUDED_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/post-property",
+  "/short-term-stays",
+  "/my-bookings",
+  "/dashboard",
+  "/admin",
+  "/owner",
+  "/crm",
+  "/executive-dashboard",
+];
 
-function getOrCreateVisitorId(): string {
-  try {
-    let vid = window.localStorage.getItem("ih_visitor_id");
-    if (!vid) {
-      vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      window.localStorage.setItem("ih_visitor_id", vid);
-    }
-    return vid;
-  } catch {
-    return `v_anon_${Math.random().toString(36).slice(2, 10)}`;
-  }
-}
+const DISMISS_SESSION_KEY = "ih_sts_promo_closed_session";
 
-function isUserTypingInForm(): boolean {
-  const el = document.activeElement;
-  if (!el) return false;
-  const tag = el.tagName.toLowerCase();
-  return tag === "input" || tag === "textarea" || tag === "select" || (el as HTMLElement).isContentEditable;
-}
-
-function optimizePopupImg(url: string): string {
+function optimizePromoImg(url: string): string {
   const resolved = resolveImageUrl(url);
   if (resolved.includes("images.unsplash.com")) {
     return (
-      resolved.replace(/([?&])w=\d+/, "$1w=700").replace(/([?&])q=\d+/, "$1q=78") +
+      resolved.replace(/([?&])w=\d+/, "$1w=600").replace(/([?&])q=\d+/, "$1q=78") +
       (resolved.includes("fm=") ? "" : "&fm=webp")
     );
   }
@@ -69,312 +47,175 @@ export default function ShortTermStayPromoPopup() {
   const router = useRouter();
   const { t } = useLanguage();
 
-  const [campaign, setCampaign] = useState<PromoCampaign | null>(null);
-  const [liveStays, setLiveStays] = useState<LiveStayPreview[]>([]);
-  const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
-  const [activeImgIdx, setActiveImgIdx] = useState(0);
+  const [closedByUser, setClosedByUser] = useState(false);
+  const [liveStays, setLiveStays] = useState<LiveStayPreview[]>([]);
+  const [promoImg, setPromoImg] = useState<string>("/hero/slide-4-luxury-villa.webp");
 
-  const triggeredRef = useRef(false);
-  const impressionSentRef = useRef<number | null>(null);
-  const prevOverflowRef = useRef<string>("");
-
-  const isHomepage = pathname === "/";
-
-  const trackEvent = useCallback(
-    (campaignId: number, eventType: "impression" | "click" | "close") => {
-      try {
-        const visitorId = getOrCreateVisitorId();
-        const dayKey = new Date().toISOString().slice(0, 10);
-        apiFetch(`/promo-popups/${campaignId}/events`, {
-          method: "POST",
-          body: JSON.stringify({
-            event_type: eventType,
-            visitor_id: visitorId,
-            page_path: pathname,
-            dedup_key: `${campaignId}:${visitorId}:${eventType}:${dayKey}`,
-          }),
-        }).catch(() => {});
-      } catch {
-        // Never allow analytics failure to affect UX
-      }
-    },
-    [pathname]
+  const isExcluded = EXCLUDED_PREFIXES.some(
+    (p) => pathname === p || pathname.startsWith(p + "/")
   );
 
-  // Load real Short-Term Stay data + optional admin promo campaign on homepage only
+  // Load real Short-Term Stay preview image & pricing once on non-excluded routes
   useEffect(() => {
-    if (!isHomepage) {
+    if (isExcluded) {
       setOpen(false);
-      setReady(false);
       return;
     }
 
-    // Respect 24-hour dismissal / click cooldown so returning visitors aren't repeatedly interrupted
+    let wasClosed = false;
     try {
-      const seenAt = Number(window.localStorage.getItem(DISMISS_KEY) || "0");
-      if (seenAt && Date.now() - seenAt < SUPPRESS_24H_MS) {
-        setReady(false);
-        return;
-      }
+      wasClosed = window.sessionStorage.getItem(DISMISS_SESSION_KEY) === "1";
     } catch {
-      // ignore storage errors
+      // ignore
     }
+    setClosedByUser(wasClosed);
 
     let cancelled = false;
-    triggeredRef.current = false;
-    setActiveImgIdx(0);
+    apiFetch("/short-term-stays?page=1&page_size=4")
+      .then((res) => {
+        if (cancelled) return;
+        const items: LiveStayPreview[] = Array.isArray(res?.items) ? res.items : [];
+        setLiveStays(items);
+        const firstImg = items.find((s) => s.primary_image)?.primary_image;
+        if (firstImg) setPromoImg(optimizePromoImg(firstImg));
+      })
+      .catch(() => {});
 
-    Promise.all([
-      apiFetch("/short-term-stays?page=1&page_size=4").catch(() => null),
-      apiFetch(`/promo-popups/active?path=${encodeURIComponent(pathname)}`).catch(() => null),
-    ]).then(([staysRes, promoRes]) => {
-      if (cancelled) return;
-      const items: LiveStayPreview[] = Array.isArray(staysRes?.items)
-        ? staysRes.items
-        : Array.isArray(staysRes)
-        ? staysRes.slice(0, 4)
-        : [];
-      setLiveStays(items);
-      const c: PromoCampaign | null = promoRes?.campaign || null;
-      setCampaign(c);
-      setReady(true);
-    });
+    if (!wasClosed) {
+      const timer = window.setTimeout(() => {
+        if (!cancelled) setOpen(true);
+      }, 1200);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [isHomepage, pathname]);
-
-  // Smooth trigger: 1.8 seconds after homepage load (unless user is typing)
-  useEffect(() => {
-    if (!ready || open || !isHomepage) return;
-
-    const showPopup = () => {
-      if (triggeredRef.current || isUserTypingInForm()) return;
-      triggeredRef.current = true;
-      setOpen(true);
-      try {
-        window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
-      } catch {
-        // ignore
-      }
-      if (campaign && impressionSentRef.current !== campaign.id) {
-        impressionSentRef.current = campaign.id;
-        trackEvent(campaign.id, "impression");
-      }
-    };
-
-    const timer = window.setTimeout(showPopup, 1800);
-    return () => window.clearTimeout(timer);
-  }, [ready, open, isHomepage, campaign, trackEvent]);
+  }, [isExcluded]);
 
   const handleClose = useCallback(() => {
     setOpen(false);
+    setClosedByUser(true);
     try {
-      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      window.sessionStorage.setItem(DISMISS_SESSION_KEY, "1");
     } catch {
       // ignore
     }
-    if (campaign) {
-      trackEvent(campaign.id, "close");
-    }
-  }, [campaign, trackEvent]);
+  }, []);
 
-  // Body scroll lock + Escape key close
-  useEffect(() => {
-    if (!open) return;
-    prevOverflowRef.current = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflowRef.current;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, handleClose]);
-
-  const handleExploreClick = () => {
+  const handleReopen = useCallback(() => {
+    setOpen(true);
+    setClosedByUser(false);
     try {
-      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
-      if (campaign) {
-        window.localStorage.setItem(`ih_promo_clicked_${campaign.id}`, "1");
-        window.localStorage.setItem("ih_active_promo_campaign_id", String(campaign.id));
-      }
+      window.sessionStorage.removeItem(DISMISS_SESSION_KEY);
     } catch {
       // ignore
     }
-    if (campaign) {
-      trackEvent(campaign.id, "click");
-    }
+  }, []);
+
+  const handleExplore = () => {
     setOpen(false);
     router.push("/short-term-stays");
   };
 
-  if (!open) return null;
-
-  // Prefer real database Short-Term Stay photos; fall back to campaign gallery
-  const stayImages = liveStays
-    .map((s) => s.primary_image)
-    .filter((u): u is string => Boolean(u))
-    .map(optimizePopupImg);
-
-  const campaignImages = (
-    campaign?.gallery_images && campaign.gallery_images.length > 0
-      ? campaign.gallery_images
-      : campaign?.primary_image_url
-      ? [campaign.primary_image_url]
-      : []
-  ).map(optimizePopupImg);
-
-  const images = stayImages.length > 0 ? stayImages : campaignImages;
-  const mainImage = images[activeImgIdx] || images[0] || "/hero/slide-4-luxury-villa.webp";
+  if (isExcluded) return null;
 
   const minHourly = liveStays.reduce((min, s) => {
     const r = Number(s.hourly_rate_inr || 0);
     return r > 0 && (min === 0 || r < min) ? r : min;
   }, 0);
-  const minDaily = liveStays.reduce((min, s) => {
-    const r = Number(s.daily_rate_inr || 0);
-    return r > 0 && (min === 0 || r < min) ? r : min;
-  }, 0);
 
-  const highlights = [
-    t("pages.stsPopup.highlight1"),
-    t("pages.stsPopup.highlight2"),
-    t("pages.stsPopup.highlight3"),
-    t("pages.stsPopup.highlight4"),
-  ];
+  // Small floating reopen tab on the right side when user closes the card
+  if (!open) {
+    if (!closedByUser) return null;
+    return (
+      <button
+        type="button"
+        onClick={handleReopen}
+        data-testid="promo-reopen-tab"
+        aria-label="Open Short-Term Stay promotion"
+        className="fixed right-3 bottom-20 lg:bottom-6 z-40 inline-flex items-center gap-1.5 rounded-full border border-amber-400/70 bg-gradient-to-r from-[#0B2245] to-[#1D4ED8] px-3.5 py-2 text-[11px] font-extrabold text-white shadow-lg transition hover:scale-105"
+      >
+        <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+        <span>Short-Term Stay • 2+ hrs</span>
+      </button>
+    );
+  }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sts-promo-headline"
+    <aside
+      role="complementary"
+      aria-label="Short-Term Stay Promotion"
       data-testid="short-term-stay-promo-popup"
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-950/65 p-0 sm:p-4 backdrop-blur-sm animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) handleClose();
-      }}
+      className="fixed z-40 bottom-[4.25rem] left-3 right-3 sm:left-auto sm:right-4 sm:bottom-6 sm:w-[308px] animate-fadeIn"
     >
-      {/* Professional White Card with Blue & Gold Indian Homes Branding */}
-      <div className="relative w-full max-w-2xl overflow-hidden rounded-t-3xl sm:rounded-3xl border border-amber-300/60 bg-white text-slate-900 shadow-2xl max-h-[92vh] overflow-y-auto">
-        {/* Top Blue & Gold Accent Bar */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#0B2245] via-[#1D4ED8] to-[#D97706]" />
+      <div className="overflow-hidden rounded-2xl border border-amber-300/70 bg-white text-slate-900 shadow-2xl">
+        {/* Top Blue & Gold Branding Accent */}
+        <div className="h-1 w-full bg-gradient-to-r from-[#0B2245] via-[#1D4ED8] to-[#D97706]" />
 
-        {/* Accessible Close Button */}
-        <button
-          type="button"
-          onClick={handleClose}
-          aria-label="Close Short-Term Stay popup"
-          data-testid="promo-popup-close"
-          className="absolute right-3.5 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/80 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        {/* Compact Image Banner (Desktop & Tablet: 128px; Mobile: compact 84px) */}
+        <div className="relative h-24 sm:h-32 w-full bg-slate-100 overflow-hidden">
+          <img
+            src={promoImg}
+            alt="Short-Term Stay rooms in Bengaluru — Indian Homes Properties"
+            loading="lazy"
+            onError={() => setPromoImg("/placeholder-property.svg")}
+            className="h-full w-full object-cover object-center"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-transparent" />
 
-        <div className="grid sm:grid-cols-12">
-          {/* Live Property Imagery Showcase */}
-          <div className="relative sm:col-span-5 bg-slate-100">
-            <img
-              src={mainImage}
-              alt="Verified Short-Term Stay rooms in Bengaluru"
-              loading="eager"
-              className="h-48 sm:h-full w-full object-cover"
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/80 to-transparent" />
-            {(minHourly > 0 || minDaily > 0) && (
-              <div className="absolute bottom-2.5 left-2.5 rounded-xl bg-white/95 px-2.5 py-1.5 text-[11px] font-extrabold text-[#0B2245] shadow-md">
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3 text-amber-600" />
-                  {minHourly > 0 ? `₹${Math.round(minHourly).toLocaleString("en-IN")}/hr` : ""}
-                  {minHourly > 0 && minDaily > 0 ? " • " : ""}
-                  {minDaily > 0 ? `₹${Math.round(minDaily).toLocaleString("en-IN")}/day` : ""}
-                </span>
-              </div>
-            )}
-            {images.length > 1 && (
-              <div className="absolute bottom-2.5 right-2.5 flex gap-1">
-                {images.slice(0, 3).map((imgUrl, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setActiveImgIdx(idx)}
-                    aria-label={`View stay preview ${idx + 1}`}
-                    className={`h-7 w-7 overflow-hidden rounded-lg border-2 transition ${
-                      idx === activeImgIdx ? "border-amber-400 scale-105 shadow" : "border-white/60 opacity-80"
-                    }`}
-                  >
-                    <img src={imgUrl} alt={`Stay preview ${idx + 1}`} loading="lazy" className="h-full w-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
+          {/* Brand Pill */}
+          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#0B2245]/90 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 shadow">
+            <Building2 className="h-3 w-3" /> Indian Homes
+          </span>
+
+          {/* Close X Button */}
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close Short-Term Stay promotion"
+            data-testid="promo-popup-close"
+            className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white transition hover:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-amber-400"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Starting Rate / Min 2 Hrs Badge */}
+          <span className="absolute bottom-2 left-2.5 inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-0.5 text-[10px] font-extrabold text-[#0B2245] shadow">
+            <Clock className="h-3 w-3 text-amber-600" />
+            {minHourly > 0 ? `From ₹${Math.round(minHourly).toLocaleString("en-IN")}/hr • Min 2 hrs` : "Min 2+ Hours • Daily Stays"}
+          </span>
+        </div>
+
+        {/* Compact Copy & CTA */}
+        <div className="p-3.5 sm:p-4 space-y-2.5">
+          <div>
+            <h2
+              id="sts-promo-headline"
+              className="text-sm sm:text-[15px] font-extrabold leading-snug text-[#0B2245]"
+            >
+              Need a Room in Bengaluru?
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              Book comfortable rooms for 2+ hours or a few days.
+            </p>
           </div>
 
-          {/* Content & Dual CTAs */}
-          <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between bg-white">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B2245]/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#0B2245]">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-                {t("pages.stsPopup.badge")}
-              </span>
-
-              <h2
-                id="sts-promo-headline"
-                className="mt-3 text-xl sm:text-2xl font-extrabold leading-tight text-[#0B2245]"
-              >
-                {t("pages.stsPopup.heading")}
-              </h2>
-
-              <p className="mt-2 text-xs sm:text-sm leading-relaxed text-slate-600">
-                {t("pages.stsPopup.description")}
-              </p>
-
-              <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {highlights.map((item, i) => (
-                  <li
-                    key={i}
-                    className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-bold text-slate-800"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                    <span className="leading-snug">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-5 space-y-2.5">
-              <button
-                type="button"
-                onClick={handleExploreClick}
-                data-testid="promo-popup-cta"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B2245] via-[#1D4ED8] to-[#D97706] px-5 py-3 text-xs sm:text-sm font-extrabold text-white shadow-lg transition hover:brightness-110"
-              >
-                {t("pages.stsPopup.primaryCta")}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleClose}
-                data-testid="promo-popup-continue"
-                className="flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
-              >
-                {t("pages.stsPopup.secondaryCta")}
-              </button>
-              <p className="flex items-center justify-center gap-1 text-[11px] font-medium text-slate-500">
-                <MapPin className="h-3 w-3 text-amber-600" />
-                {liveStays.length > 0
-                  ? `${liveStays.length}+ verified stays available across Bengaluru`
-                  : "Bengaluru • Hourly & Daily Verified Stays"}
-              </p>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={handleExplore}
+            data-testid="promo-popup-cta"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0B2245] via-[#1D4ED8] to-[#D97706] px-3.5 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white shadow-md transition hover:brightness-110"
+          >
+            <span>{t("pages.stsPopup.primaryCta") || "EXPLORE SHORT-TERM STAYS"}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+          </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

@@ -91,6 +91,7 @@ class Property(Base):
 
     # Specifications
     bedrooms: Mapped[int] = mapped_column(Integer, default=0, nullable=False, index=True)
+    room_configuration: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)
     bathrooms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     balconies: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     built_up_area_sqft: Mapped[float] = mapped_column(Float, nullable=False)

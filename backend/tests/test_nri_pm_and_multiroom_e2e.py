@@ -209,7 +209,7 @@ def test_short_term_stay_multiroom_tiered_pricing_and_contact_visibility(client,
             "pincode": "560102",
             "hourly_rate_inr": 299,
             "daily_rate_inr": 1499,
-            "min_hours": 1,
+            "min_hours": 2,
             "cleaning_fee_inr": 0,
             "max_guests": 6,
             "rooms": [
@@ -222,9 +222,9 @@ def test_short_term_stay_multiroom_tiered_pricing_and_contact_visibility(client,
     room_id = stay["rooms"][0]["id"]
 
     ci = (datetime.now(timezone.utc) + timedelta(days=3)).replace(minute=0, second=0, microsecond=0)
-    co = ci + timedelta(hours=1)
+    co = ci + timedelta(hours=2)
 
-    # 1. Exact Multi-Room Tiered Pricing: Room 1 (2 guests = ₹499) + Room 2 (3 guests = ₹699) = ₹1,198
+    # 1. Exact Multi-Room Tiered Pricing (2 hrs min): Room 1 (2 guests = ₹499*2) + Room 2 (3 guests = ₹699*2) = ₹2,396
     calc = client.post(
         f"/api/v1/short-term-stays/{stay['id']}/calculate-price",
         json={
@@ -237,7 +237,7 @@ def test_short_term_stay_multiroom_tiered_pricing_and_contact_visibility(client,
         },
     )
     assert calc.status_code == 200, calc.text
-    assert calc.json()["base_amount_inr"] == 1198.0
+    assert calc.json()["base_amount_inr"] == 2396.0
     assert len(calc.json()["room_breakdown"]) == 2
 
     # 2. Invalid room (>3 guests) rejected with 400
@@ -273,7 +273,7 @@ def test_short_term_stay_multiroom_tiered_pricing_and_contact_visibility(client,
     )
     assert bk.status_code == 201, bk.text
     b_data = bk.json()["booking"]
-    assert b_data["base_amount_inr"] == 1198.0
+    assert b_data["base_amount_inr"] == 2396.0
     assert b_data["payment_status"] == "unpaid"
     assert b_data["host_contact_unlocked"] is False
     assert b_data["host_phone"] is None

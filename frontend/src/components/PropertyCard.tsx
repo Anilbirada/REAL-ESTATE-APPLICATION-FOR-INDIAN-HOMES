@@ -36,6 +36,7 @@ export interface PropertySummary {
   price_inr: number;
   price_display: string;
   bedrooms: number;
+  room_configuration?: string | null;
   bathrooms: number;
   built_up_area_sqft: number;
   furnishing_status: string;
@@ -274,9 +275,10 @@ function PropertyCard({
             className="mt-3.5 flex flex-wrap items-center gap-3.5 border-t pt-3 text-xs font-semibold"
             style={{ borderColor: "var(--color-border)", color: "var(--color-text-muted)" }}
           >
-            {property.bedrooms > 0 && (
+            {(property.room_configuration || property.bedrooms > 0) && (
               <span className="inline-flex items-center gap-1">
-                <BedDouble className="h-4 w-4" style={{ color: "var(--color-primary)" }} /> {property.bedrooms} BHK
+                <BedDouble className="h-4 w-4" style={{ color: "var(--color-primary)" }} />{" "}
+                {property.room_configuration || `${property.bedrooms} BHK`}
               </span>
             )}
             {property.bathrooms > 0 && (

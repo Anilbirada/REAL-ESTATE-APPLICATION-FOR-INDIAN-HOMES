@@ -188,6 +188,15 @@ function LoginInner() {
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                   </button>
                 </div>
+                <div className="mt-2 flex justify-end">
+                  <Link
+                    href="/forgot-password"
+                    data-testid="forgot-password-link"
+                    className="text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline"
+                  >
+                    {t("auth.forgotPassword")}
+                  </Link>
+                </div>
               </div>
             )}
 
@@ -196,7 +205,19 @@ function LoginInner() {
                 role="alert"
                 className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700"
               >
-                <p>{error}</p>
+                <p>
+                  {error.toLowerCase().includes("invalid") || error.toLowerCase().includes("incorrect")
+                    ? "Incorrect email/mobile number or password."
+                    : error}{" "}
+                  {authMode === "password" && (
+                    <Link
+                      href="/forgot-password"
+                      className="font-extrabold text-blue-800 underline hover:text-blue-950"
+                    >
+                      Forgot your password?
+                    </Link>
+                  )}
+                </p>
                 {errorCode === "ACCOUNT_NOT_FOUND" && (
                   <Link
                     href={`/register?mobile=${encodeURIComponent(mobile)}${

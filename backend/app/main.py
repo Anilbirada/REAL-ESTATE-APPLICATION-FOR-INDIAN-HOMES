@@ -113,6 +113,7 @@ def _ensure_schema_columns() -> None:
         ],
         "properties": [
             ("building_age", "VARCHAR(40)"),
+            ("room_configuration", "VARCHAR(20)"),
             ("is_company_managed", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
             ("is_resale", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
             ("post_category", "VARCHAR(60)"),
@@ -198,6 +199,7 @@ def _bootstrap_vercel_db() -> None:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1 FROM nri_support_tickets LIMIT 1"))
                 conn.execute(text("SELECT is_demo FROM leads LIMIT 1"))
+                conn.execute(text("SELECT room_configuration FROM properties LIMIT 1"))
                 loc_cnt = conn.execute(text("SELECT COUNT(*) FROM locations WHERE is_active = true")).scalar() or 0
                 sa_ready = True
                 if settings.BOOTSTRAP_SUPERADMIN_MOBILE.strip():
